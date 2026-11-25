@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { FaDatabase, FaPlus, FaEdit, FaTrash, FaCopy, FaCheck, FaExclamationTriangle, FaUser, FaSave } from 'react-icons/fa';
 import axios from 'axios';
-import API_URL from '../config';
+import API_URL, { getErrorMessage } from '../config';
 import './Identities.css';
 
 const Identities = () => {
@@ -34,7 +34,7 @@ const Identities = () => {
       setIdentities(response.data);
     } catch (err) {
       console.error('Ошибка загрузки:', err);
-      setError('Ошибка при загрузке личностей');
+      setError(await getErrorMessage(err, 'Ошибка при загрузке личностей'));
     } finally {
       setLoading(false);
     }
@@ -63,7 +63,7 @@ const Identities = () => {
       resetForm();
     } catch (err) {
       console.error('Ошибка при сохранении:', err.response?.data || err.message);
-      setError(err.response?.data?.detail || 'Ошибка при сохранении личности');
+      setError(await getErrorMessage(err, 'Ошибка при сохранении личности'));
     }
   };
 
@@ -89,7 +89,7 @@ const Identities = () => {
       await axios.delete(`${API_URL}/identities/${id}`);
       fetchIdentities();
     } catch (err) {
-      setError('Ошибка при удалении');
+      setError(await getErrorMessage(err, 'Ошибка при удалении'));
     }
   };
 

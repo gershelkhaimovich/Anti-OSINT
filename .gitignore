@@ -76,3 +76,8 @@ htmlcov/
 # Misc
 *.tmp
 *.bak
+
+# Локальные базы данных
+*.db
+*.sqlite3
+.pytest_cache/

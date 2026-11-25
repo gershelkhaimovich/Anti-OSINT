@@ -4,8 +4,12 @@ from faker import Faker
 router = APIRouter(prefix="/generate", tags=["Fake Data"])
 fake = Faker("ru_RU")
 
-@router.get("/identity")
-def generate_identity():
+
+def fake_password() -> str:
+    return fake.password(length=14, special_chars=True, digits=True, upper_case=True, lower_case=True)
+
+
+def fake_identity() -> dict:
     return {
         "name": fake.name(),
         "email": fake.email(),
@@ -13,5 +17,10 @@ def generate_identity():
         "birthdate": str(fake.date_of_birth(minimum_age=18, maximum_age=60)),
         "address": fake.address(),
         "username": fake.user_name(),
-        "password": fake.password(length=12)
+        "password": fake_password(),
     }
+
+
+@router.get("/identity")
+def generate_identity():
+    return fake_identity()

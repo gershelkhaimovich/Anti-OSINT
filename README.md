@@ -9,7 +9,7 @@
 - ✅ Создание PDF-отчётов с цифровым следом
 - ✅ Кириллическая поддержка в отчётах
 - ✅ Менеджер альтернативных личностей с БД
-- ✅ Проверка username на 48+ платформах
+- ✅ Проверка username на 50 платформах + извлечение публичных данных профиля (имя, bio, телефон)
 - ✅ Анализ паролей (k-Anonymity)
 - ✅ EXIF-анализатор и очистка метаданных
 - ✅ Комплексный Privacy Score
@@ -18,14 +18,17 @@
 
 ```
 Anti-OSINT/
-├── backend/           # FastAPI сервер
-│   ├── main.py
-│   ├── routers/
-│   ├── fonts/         # Шрифты с кириллицей
+├── backend/              # FastAPI — единственный источник логики API
+│   ├── main.py           # Сборка приложения, CORS
+│   ├── core/             # Общие сервисы: LeakCheck, HIBP + оценка паролей, PostgreSQL
+│   ├── routers/          # Эндпоинты по фичам
+│   ├── tests/            # pytest (внешние API замоканы)
+│   ├── fonts/            # Шрифты с кириллицей для PDF
 │   └── requirements.txt
-├── frontend/          # React приложение
-├── vercel.json        # Конфигурация для Vercel
-└── .env.example       # Шаблон переменных окружения
+├── api/index.py          # Точка входа Vercel: подключает backend/ и срезает префикс /api
+├── frontend/             # React-приложение
+├── .github/workflows/    # CI: тесты бэкенда, тесты и сборка фронтенда
+└── vercel.json           # Конфигурация деплоя
 ```
 
 ## Установка (локальная разработка)
@@ -73,17 +76,35 @@ npm install
 npm start
 ```
 
+### Тесты
+
+```bash
+cd backend
+pip install -r requirements-dev.txt
+python -m pytest -q
+```
+
+```bash
+cd frontend
+npm test -- --watchAll=false
+```
+
+Без `DATABASE_URL` приложение тоже запускается — менеджер личностей просто отвечает 503.
+
 ## API Endpoints
 
 | Метод | Путь | Описание |
 |-------|------|----------|
+| GET | `/health` | Проверка работоспособности |
 | GET | `/check/email/{email}` | Проверка email на утечки |
 | GET | `/generate/identity` | Генерация фейковой личности |
-| GET | `/report/generate?email=` | Создание PDF-отчёта |
+| GET | `/report/generate?email=` | PDF-отчёт по email |
+| POST | `/report/comprehensive` | Комплексный PDF-отчёт |
 | GET | `/check/username/{username}` | Проверка username на платформах |
 | POST | `/check/password` | Анализ надёжности пароля |
 | POST | `/privacy/score` | Расчёт Privacy Score |
 | GET/POST/PUT/DELETE | `/identities/` | Менеджер личностей |
+| GET | `/identities/generate` | Сгенерировать личность без сохранения |
 | POST | `/exif/analyze` | Анализ EXIF-метаданных |
 | POST | `/exif/clean` | Очистка EXIF и скачивание |
 
@@ -118,7 +139,7 @@ vercel
 | Переменная | Описание | Пример |
 |---|---|---|
 | `DATABASE_URL` | Подключение к PostgreSQL | `postgresql://user:pass@host/neondb?sslmode=require` |
-| `LEAKCHECK_API_KEY` | API ключ LeakCheck | `cdaf766358670...` |
+| `LEAKCHECK_API_KEY` | API ключ LeakCheck | `your_leakcheck_key` |
 | `ALLOWED_ORIGINS` | CORS origins (через запятую) | `https://my-app.vercel.app` |
 | `REACT_APP_API_URL` | URL API для фронтенда | `/api` (относительный путь) |
 
@@ -129,8 +150,11 @@ vercel --prod
 ```
 
 Vercel автоматически:
-- Соберёт фронтенд через `npm run vercel-build`
-- Запустит FastAPI через serverless функцию с Mangum
+- Соберёт фронтенд (`frontend/build`)
+- Запустит FastAPI-приложение из `backend/` через serverless-функцию `api/index.py`
+
+На фронтенде запросы идут на `/api/...`; `api/index.py` срезает этот префикс, поэтому
+локально и на Vercel используются одни и те же пути эндпоинтов.
 
 ### Локальная переменная окружения для фронтенда
 
@@ -144,13 +168,15 @@ REACT_APP_API_URL=http://localhost:8000
 ## Безопасность
 
 - ⚠️ **Никогда не коммитьте файл `.env`** - он содержит секретные ключи
-- 📁 Файлы `.env` и `reports/` добавлены в `.gitignore`
+- 📁 Файлы `.env`, `*.db` и `reports/` добавлены в `.gitignore`
+- 🖼️ PDF-отчёты и очищенные изображения генерируются в памяти и не сохраняются на сервере
+- 🔐 Пароль проверяется через HIBP по k-Anonymity (наружу уходят только 5 символов SHA-1) и не попадает в PDF
 - 🔑 Используйте `.env.example` как шаблон для настройки
 - 🔄 **Сразу смените пароль от БД** если он попал в лог/commit
 
 ## Технологии
 
-- **Backend:** FastAPI, httpx, Faker, reportlab, psycopg2, mangum
+- **Backend:** FastAPI, httpx, Faker, ReportLab, Pillow, psycopg2
 - **Frontend:** React, Axios, Recharts, Framer Motion
 - **Database:** PostgreSQL (Neon)
 - **PDF:** ReportLab с поддержкой кириллицы (DejaVu Sans)

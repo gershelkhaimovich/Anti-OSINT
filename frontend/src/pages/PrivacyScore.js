@@ -3,7 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { FaChartLine, FaShieldAlt, FaExclamationTriangle, FaCheck, FaEnvelope, FaUserSecret, FaKey, FaFilePdf } from 'react-icons/fa';
 import { RadarChart, PolarGrid, PolarAngleAxis, Radar, ResponsiveContainer, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Cell } from 'recharts';
 import axios from 'axios';
-import API_URL from '../config';
+import API_URL, { getErrorMessage } from '../config';
 import './PrivacyScore.css';
 
 const PrivacyScore = () => {
@@ -30,7 +30,7 @@ const PrivacyScore = () => {
       });
       setResult(response.data);
     } catch (err) {
-      setError('Ошибка при расчёте рейтинга приватности.');
+      setError(await getErrorMessage(err, 'Ошибка при расчёте рейтинга приватности.'));
     } finally {
       setLoading(false);
     }
@@ -87,7 +87,7 @@ const PrivacyScore = () => {
       link.remove();
       window.URL.revokeObjectURL(url);
     } catch (err) {
-      setError('Ошибка при скачивании отчёта.');
+      setError(await getErrorMessage(err, 'Ошибка при скачивании отчёта.'));
     } finally {
       setPdfLoading(false);
     }

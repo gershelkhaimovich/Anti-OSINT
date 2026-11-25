@@ -1,47 +1,32 @@
-import httpx
-import os
 import re
+
 from fastapi import APIRouter, HTTPException
 
+from core.leakcheck import LeakCheckError, fetch_breaches, risk_level
+
 router = APIRouter(prefix="/check", tags=["Email Check"])
+
+EMAIL_RE = re.compile(r"^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$")
 
 
 def validate_email(email: str) -> bool:
     """Проверяет корректность формата email."""
-    pattern = r"^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$"
-    return re.match(pattern, email) is not None
+    return EMAIL_RE.match(email) is not None
 
 
 @router.get("/email/{email}")
 async def check_email(email: str):
-    # Валидация формата email
+    email = email.strip()
     if not validate_email(email):
         raise HTTPException(
             status_code=400,
-            detail=f"Некорректный формат email: {email}. Пример: user@example.com"
+            detail=f"Некорректный формат email: {email}. Пример: user@example.com",
         )
 
-    api_key = os.getenv("LEAKCHECK_API_KEY")
-    if not api_key:
-        return {"error": "LEAKCHECK_API_KEY не настроен"}
-    
-    url = f"https://leakcheck.io/api/public?key={api_key}&check={email}"
+    try:
+        sources = await fetch_breaches(email)
+    except LeakCheckError as e:
+        raise HTTPException(status_code=503, detail=str(e)) from e
 
-    async with httpx.AsyncClient() as client:
-        response = await client.get(url)
-    
-    data = response.json()
-
-    if not data.get("found"):
-        return {"email": email, "breaches": [], "count": 0, "risk": "низкий"}
-
-    sources = data.get("sources", [])
     count = len(sources)
-    risk = "низкий" if count == 0 else "средний" if count < 3 else "высокий"
-
-    return {
-        "email": email,
-        "count": count,
-        "risk": risk,
-        "breaches": sources
-    }
+    return {"email": email, "count": count, "risk": risk_level(count), "breaches": sources}

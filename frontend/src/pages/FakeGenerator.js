@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { FaRobot, FaCopy, FaCheck, FaUser, FaEnvelope, FaPhone, FaBirthdayCake, FaMapMarkerAlt, FaUserCircle, FaKey } from 'react-icons/fa';
 import axios from 'axios';
-import API_URL from '../config';
+import API_URL, { getErrorMessage } from '../config';
 import './FakeGenerator.css';
 
 const FakeGenerator = () => {
@@ -19,7 +19,7 @@ const FakeGenerator = () => {
       const response = await axios.get(`${API_URL}/generate/identity`);
       setIdentity(response.data);
     } catch (err) {
-      setError('Ошибка при генерации личности.');
+      setError(await getErrorMessage(err, 'Ошибка при генерации личности.'));
     } finally {
       setLoading(false);
     }

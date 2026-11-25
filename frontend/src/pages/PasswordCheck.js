@@ -3,7 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { FaKey, FaEye, FaEyeSlash, FaCheck, FaTimes, FaExclamationTriangle } from 'react-icons/fa';
 import { RadarChart, PolarGrid, PolarAngleAxis, Radar, ResponsiveContainer } from 'recharts';
 import axios from 'axios';
-import API_URL from '../config';
+import API_URL, { getErrorMessage } from '../config';
 import './PasswordCheck.css';
 
 const PasswordCheck = () => {
@@ -25,7 +25,7 @@ const PasswordCheck = () => {
       const response = await axios.post(`${API_URL}/check/password`, { password });
       setResult(response.data);
     } catch (err) {
-      setError('Ошибка при проверке пароля. Попробуйте позже.');
+      setError(await getErrorMessage(err, 'Ошибка при проверке пароля. Попробуйте позже.'));
     } finally {
       setLoading(false);
     }
