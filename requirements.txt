@@ -1,10 +1,10 @@
-# Python dependencies для Vercel serverless (backend)
-fastapi
-mangum
-httpx
-faker
-reportlab
-python-dotenv
-Pillow
-python-multipart
-psycopg2-binary
+# Зависимости бэкенда (используются Vercel serverless-функцией api/index.py)
+# Держите в синхронизации с backend/requirements.txt
+fastapi>=0.110
+httpx>=0.27
+faker>=24.0
+reportlab>=4.0
+python-dotenv>=1.0
+Pillow>=10.0
+python-multipart>=0.0.9
+psycopg2-binary>=2.9

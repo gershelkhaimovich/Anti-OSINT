@@ -3,7 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { FaImage, FaUpload, FaBroom, FaCheck, FaTimes, FaExclamationTriangle, FaMapMarkerAlt, FaCamera, FaCalendar, FaInfoCircle } from 'react-icons/fa';
 import { useDropzone } from 'react-dropzone';
 import axios from 'axios';
-import API_URL from '../config';
+import API_URL, { getErrorMessage } from '../config';
 import './ExifCleaner.css';
 
 const ExifCleaner = () => {
@@ -45,7 +45,7 @@ const ExifCleaner = () => {
       });
       setAnalyzeResult(response.data);
     } catch (err) {
-      setError('Ошибка при анализе изображения.');
+      setError(await getErrorMessage(err, 'Ошибка при анализе изображения.'));
     } finally {
       setLoading(false);
     }
@@ -74,7 +74,7 @@ const ExifCleaner = () => {
       link.click();
       link.remove();
     } catch (err) {
-      setError('Ошибка при очистке изображения.');
+      setError(await getErrorMessage(err, 'Ошибка при очистке изображения.'));
     } finally {
       setCleaning(false);
     }

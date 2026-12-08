@@ -1,23 +1,202 @@
-from fastapi import APIRouter
-from fastapi.responses import FileResponse
-from reportlab.lib.pagesizes import A4
-from reportlab.pdfgen import canvas
+"""PDF-отчёты о цифровом следе (ReportLab, кириллица через DejaVu Sans).
+
+Отчёт собирается в памяти и сразу отдаётся клиенту — на диск ничего не пишется,
+поэтому работает и в serverless-окружении (Vercel).
+"""
+import datetime
+import io
+import os
+import re
+from typing import Any, Dict, List, Optional
+
+from fastapi import APIRouter, HTTPException
+from fastapi.responses import StreamingResponse
+from pydantic import BaseModel
 from reportlab.lib import colors
+from reportlab.lib.pagesizes import A4
+from reportlab.lib.utils import simpleSplit
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
-from pydantic import BaseModel
-from typing import Optional, List, Dict, Any
-import httpx
-import datetime
-import os
-import uuid
+from reportlab.pdfgen import canvas
+
+from core.leakcheck import LeakCheckError, fetch_breaches, risk_level
+from core.passwords import strength_details
+from routers.email_check import validate_email
 
 router = APIRouter(prefix="/report", tags=["PDF Report"])
 
-# Регистрируем шрифты с кириллицей
-pdfmetrics.registerFont(TTFont("DejaVu", "fonts/DejaVuSans.ttf"))
-pdfmetrics.registerFont(TTFont("DejaVu-Bold", "fonts/DejaVuSans-Bold.ttf"))
+FONTS_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "fonts")
+pdfmetrics.registerFont(TTFont("DejaVu", os.path.join(FONTS_DIR, "DejaVuSans.ttf")))
+pdfmetrics.registerFont(TTFont("DejaVu-Bold", os.path.join(FONTS_DIR, "DejaVuSans-Bold.ttf")))
 
+DARK = colors.HexColor("#1a1a2e")
+CYAN = colors.HexColor("#00f0ff")
+MUTED = colors.HexColor("#8888aa")
+GREEN = colors.HexColor("#2ecc71")
+YELLOW = colors.HexColor("#f39c12")
+RED = colors.HexColor("#e74c3c")
+LINK = colors.HexColor("#0077cc")
+RISK_COLORS = {"низкий": GREEN, "средний": YELLOW, "высокий": RED}
+RATING_COLORS = {
+    "отлично": GREEN, "хорошо": colors.HexColor("#00b8c4"), "удовлетворительно": YELLOW,
+    "плохо": colors.HexColor("#ff6b6b"), "критично": colors.HexColor("#ff006e"),
+}
+
+# DejaVu Sans не содержит эмодзи — вырезаем их, чтобы не было «квадратиков»
+_EMOJI_RE = re.compile("[\U0001F000-\U0001FAFF☀-➿️‍]+")
+
+
+def _clean(text: Any) -> str:
+    return _EMOJI_RE.sub("", str(text)).strip()
+
+
+class ReportWriter:
+    """Тонкая обёртка над canvas: заголовки секций, перенос строк и страниц."""
+
+    LEFT = 40
+    BOTTOM = 60
+
+    def __init__(self):
+        self.buffer = io.BytesIO()
+        self.c = canvas.Canvas(self.buffer, pagesize=A4)
+        self.c.setTitle("Digital Alibi — отчёт о цифровом следе")
+        self.width, self.height = A4
+        self.page = 1
+        self.y = self.height - 60
+        self.generated = datetime.datetime.now().strftime("%d.%m.%Y %H:%M")
+
+    # --- страницы ---
+    def _footer(self):
+        c = self.c
+        c.setFont("DejaVu", 8)
+        c.setFillColor(colors.gray)
+        c.drawString(self.LEFT, 30, f"Digital Alibi — Отчёт | Страница {self.page}")
+        c.drawRightString(self.width - self.LEFT, 30, f"Сгенерировано: {self.generated}")
+        c.setLineWidth(0.5)
+        c.setStrokeColor(colors.lightgrey)
+        c.line(self.LEFT, 40, self.width - self.LEFT, 40)
+
+    def new_page(self):
+        self._footer()
+        self.c.showPage()
+        self.page += 1
+        self.y = self.height - 60
+
+    def ensure_space(self, needed: float):
+        if self.y - needed < self.BOTTOM:
+            self.new_page()
+
+    # --- элементы ---
+    def section(self, title: str, subtitle: Optional[str] = None):
+        """Начинает секцию с новой страницы с тёмной плашкой-заголовком."""
+        if self.y < self.height - 60:
+            self.new_page()
+        c = self.c
+        c.setFillColor(DARK)
+        c.rect(0, self.height - 80, self.width, 80, fill=True, stroke=False)
+        c.setFillColor(CYAN)
+        c.setFont("DejaVu-Bold", 20)
+        c.drawString(self.LEFT, self.height - 45, _clean(title))
+        if subtitle:
+            c.setFillColor(colors.white)
+            c.setFont("DejaVu", 12)
+            c.drawString(self.LEFT, self.height - 70, _clean(subtitle)[:90])
+        self.y = self.height - 120
+
+    def text(self, value: Any, size: int = 11, bold: bool = False, color=colors.black,
+             indent: int = 0, gap: int = 6):
+        font = "DejaVu-Bold" if bold else "DejaVu"
+        max_width = self.width - 2 * self.LEFT - indent
+        lines = simpleSplit(_clean(value), font, size, max_width) or [""]
+        line_height = size + 5
+        for line in lines:
+            self.ensure_space(line_height)
+            self.c.setFont(font, size)
+            self.c.setFillColor(color)
+            self.c.drawString(self.LEFT + indent, self.y, line)
+            self.y -= line_height
+        self.y -= gap
+
+    def bullet(self, value: Any, color=colors.black, size: int = 11):
+        self.text(f"• {_clean(value)}", size=size, color=color, indent=20, gap=3)
+
+    def heading(self, value: str):
+        self.y -= 6
+        self.ensure_space(40)
+        self.text(value, size=13, bold=True, gap=8)
+
+    def finish(self) -> io.BytesIO:
+        self._footer()
+        self.c.save()
+        self.buffer.seek(0)
+        return self.buffer
+
+
+def _pdf_response(buffer: io.BytesIO, filename: str) -> StreamingResponse:
+    return StreamingResponse(
+        buffer,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+def _breach_lines(pdf: ReportWriter, breaches: list):
+    for breach in breaches:
+        if isinstance(breach, dict):
+            name = breach.get("name", "Неизвестно")
+            date = breach.get("date")
+            pdf.bullet(f"{name}  (дата: {date})" if date else name)
+        else:
+            pdf.bullet(breach)
+
+
+GENERAL_RECOMMENDATIONS = [
+    "Используйте менеджер паролей (Bitwarden, KeePass, 1Password)",
+    "Включите двухфакторную аутентификацию (2FA) на всех критичных сервисах",
+    "Используйте разные никнеймы для разных платформ",
+    "Рассмотрите использование одноразовых email-адресов для регистрации",
+    "Регулярно проверяйте свои email на утечки данных",
+    "Очищайте EXIF-метаданные перед публикацией фотографий",
+    "Используйте фейковые данные при регистрации на сомнительных сайтах",
+    "Не используйте один пароль на нескольких сайтах",
+    "Проверяйте настройки приватности своих аккаунтов в соцсетях",
+    "Используйте VPN или Tor для анонимного сёрфинга",
+]
+
+
+# ===================== ПРОСТОЙ ОТЧЁТ ПО EMAIL =====================
+
+@router.get("/generate")
+async def generate_report(email: str):
+    email = email.strip()
+    if not validate_email(email):
+        raise HTTPException(status_code=400, detail="Некорректный формат email")
+    try:
+        sources = await fetch_breaches(email)
+    except LeakCheckError as e:
+        raise HTTPException(status_code=503, detail=str(e)) from e
+
+    risk = risk_level(len(sources))
+    pdf = ReportWriter()
+    pdf.section("Digital Alibi — отчёт о цифровом следе", f"Сгенерировано: {pdf.generated}")
+    pdf.text(f"Проверяемый email: {email}", size=13, bold=True)
+    pdf.text(f"Уровень риска: {risk.upper()}", size=15, bold=True, color=RISK_COLORS[risk])
+    pdf.text(f"Найдено утечек: {len(sources)}", size=12)
+
+    if sources:
+        pdf.heading("Затронутые базы данных:")
+        _breach_lines(pdf, sources)
+    else:
+        pdf.text("✓ Email не найден ни в одной известной утечке", size=12, color=GREEN)
+
+    pdf.heading("Рекомендации:")
+    for tip in GENERAL_RECOMMENDATIONS[:5]:
+        pdf.bullet(tip)
+
+    return _pdf_response(pdf.finish(), f"report_{re.sub(r'[^A-Za-z0-9._-]', '_', email)}.pdf")
+
+
+# ===================== КОМПЛЕКСНЫЙ ОТЧЁТ =====================
 
 class ComprehensiveReportRequest(BaseModel):
     email: Optional[str] = None
@@ -25,564 +204,168 @@ class ComprehensiveReportRequest(BaseModel):
     password: Optional[str] = None
     privacy_score: Optional[Dict[str, Any]] = None
     email_breaches: Optional[List[Any]] = None
-    username_sites: Optional[List[Any]] = None
+    username_sites: Optional[List[Dict[str, Any]]] = None
 
 
-# ===================== СУЩЕСТВУЮЩИЙ ENDPOINT =====================
-
-@router.get("/generate")
-async def generate_report(email: str):
-    api_key = os.getenv("LEAKCHECK_API_KEY")
-    if not api_key:
-        return {"error": "LEAKCHECK_API_KEY не настроен"}
-
-    # Автоматически получаем данные об утечках
-    async with httpx.AsyncClient() as client:
-        response = await client.get(
-            f"https://leakcheck.io/api/public?key={api_key}&check={email}"
-        )
-
-    data = response.json()
-    sources = data.get("sources", []) if data.get("found") else []
-    count = len(sources)
-    risk = "низкий" if count == 0 else "средний" if count < 3 else "высокий"
-
-    # Генерируем PDF
-    filename = f"report_{email.replace('@','_')}.pdf"
-    filepath = f"reports/{filename}"
-    os.makedirs("reports", exist_ok=True)
-
-    c = canvas.Canvas(filepath, pagesize=A4)
-    width, height = A4
-
-    # Заголовок
-    c.setFillColor(colors.HexColor("#1a1a2e"))
-    c.rect(0, height-80, width, 80, fill=True, stroke=False)
+def _title_page(pdf: ReportWriter, data: ComprehensiveReportRequest):
+    c, width, height = pdf.c, pdf.width, pdf.height
+    c.setFillColor(DARK)
+    c.rect(0, 0, width, height, fill=True, stroke=False)
+    c.setFillColor(CYAN)
+    c.setFont("DejaVu-Bold", 32)
+    c.drawString(60, height - 180, "DIGITAL ALIBI")
     c.setFillColor(colors.white)
-    c.setFont("DejaVu-Bold", 18)
-    c.drawString(40, height-45, "Digital Alibi — Отчёт о цифровом следе")
-    c.setFont("DejaVu", 10)
-    c.drawString(40, height-68, f"Сгенерировано: {datetime.datetime.now().strftime('%d.%m.%Y %H:%M')}")
+    c.setFont("DejaVu-Bold", 22)
+    c.drawString(60, height - 230, "Комплексный отчёт о цифровом следе")
+    c.setFont("DejaVu", 14)
+    c.setFillColor(MUTED)
+    c.drawString(60, height - 270, f"Дата генерации: {pdf.generated}")
 
-    # Email
-    c.setFillColor(colors.black)
-    c.setFont("DejaVu-Bold", 13)
-    c.drawString(40, height-130, f"Проверяемый email: {email}")
-
-    # Уровень риска
-    risk_colors = {"низкий": "#2ecc71", "средний": "#f39c12", "высокий": "#e74c3c"}
-    c.setFillColor(colors.HexColor(risk_colors.get(risk, "#888888")))
-    c.setFont("DejaVu-Bold", 15)
-    c.drawString(40, height-165, f"Уровень риска: {risk.upper()}")
-
-    # Количество утечек
-    c.setFillColor(colors.black)
     c.setFont("DejaVu", 12)
-    c.drawString(40, height-200, f"Найдено утечек: {count}")
+    c.setFillColor(colors.white)
+    y = height - 330
+    for label, value in (("Email", data.email), ("Username", data.username)):
+        if value:
+            c.drawString(60, y, _clean(f"{label}: {value}")[:80])
+            y -= 25
+    if data.password:
+        c.drawString(60, y, "Пароль: •••••••• (анализ выполнен, сам пароль в отчёт не попадает)")
 
-    # Список утечек
-    y = height - 235
-    if sources:
-        c.setFont("DejaVu-Bold", 12)
-        c.drawString(40, y, "Затронутые базы данных:")
-        y -= 25
-        c.setFont("DejaVu", 11)
-        for source in sources:
-            name = source.get("name", source) if isinstance(source, dict) else source
-            c.drawString(60, y, f"• {name}")
-            y -= 20
-    else:
-        c.setFont("DejaVu", 12)
-        c.setFillColor(colors.HexColor("#2ecc71"))
-        c.drawString(40, y, "✓ Email не найден ни в одной известной утечке")
-        c.setFillColor(colors.black)
-        y -= 30
-
-    # Рекомендации
-    y -= 20
-    c.setFont("DejaVu-Bold", 13)
-    c.drawString(40, y, "Рекомендации:")
-    y -= 25
-    tips = [
-        "Смените пароль на затронутых сервисах",
-        "Включите двухфакторную аутентификацию",
-        "Используйте уникальные пароли для каждого сайта",
-        "Рассмотрите использование менеджера паролей",
-        "Используйте фейковые данные при регистрации на сомнительных сайтах",
-    ]
-    c.setFont("DejaVu", 11)
-    for tip in tips:
-        c.drawString(60, y, f"• {tip}")
-        y -= 20
-
-    c.save()
-    return FileResponse(filepath, media_type="application/pdf", filename=filename)
-
-
-# ===================== НОВЫЙ ENDPOINT: КОМПЛЕКСНЫЙ ОТЧЁТ =====================
-
-def _draw_text_page(c, x, y, text, font, size, color):
-    """Вспомогательная функция для рисования текста."""
-    c.setFont(font, size)
-    c.setFillColor(color)
-    c.drawString(x, y, text)
-
-
-def _add_new_page(c, width, height, page_num):
-    """Добавляет новую страницу с колонтитулом."""
+    c.setFont("DejaVu", 10)
+    c.setFillColor(colors.HexColor("#00ff88"))
+    c.drawString(60, 100, "Anti-OSINT Instrument")
+    c.setFillColor(MUTED)
+    c.drawString(60, 75, "Данный отчёт создан в образовательных целях.")
     c.showPage()
-    c.setFont("DejaVu", 8)
-    c.setFillColor(colors.gray)
-    c.drawString(40, 30, f"Digital Alibi — Отчёт | Страница {page_num}")
-    c.drawString(width - 200, 30, f"Сгенерировано: {datetime.datetime.now().strftime('%d.%m.%Y %H:%M')}")
-    c.setLineWidth(0.5)
-    c.setStrokeColor(colors.lightgrey)
-    c.line(40, 40, width - 40, 40)
-    return height - 60
+    pdf.page += 1
+
+
+def _email_section(pdf: ReportWriter, data: ComprehensiveReportRequest):
+    pdf.section("1. Анализ Email", f"Проверяемый email: {data.email}")
+    if data.email_breaches is None:
+        pdf.text("Данные об утечках не предоставлены", size=12, color=colors.gray)
+        return
+    count = len(data.email_breaches)
+    risk = risk_level(count)
+    pdf.text(f"Уровень риска: {risk.upper()}", size=16, bold=True, color=RISK_COLORS[risk])
+    pdf.text(f"Найдено утечек: {count}", size=13)
+    if count:
+        pdf.heading("Затронутые базы данных:")
+        _breach_lines(pdf, data.email_breaches)
+    else:
+        pdf.text("✓ Email не найден ни в одной известной утечке", size=13, color=GREEN)
+
+
+def _username_section(pdf: ReportWriter, data: ComprehensiveReportRequest):
+    pdf.section("2. Анализ Username", f"Проверяемый никнейм: {data.username}")
+    if data.username_sites is None:
+        pdf.text("Данные о проверке username не предоставлены", size=12, color=colors.gray)
+        return
+    found = [s for s in data.username_sites if s.get("exists")]
+    pdf.text(f"Найдено на {len(found)} из {len(data.username_sites)} проверенных платформ", size=14, bold=True)
+    if not found:
+        pdf.text("✓ Аккаунты с таким никнеймом не обнаружены", size=13, color=GREEN)
+        return
+
+    pdf.heading("Обнаруженные аккаунты:")
+    for site in found:
+        pdf.text(site.get("site", "Неизвестно"), size=11, bold=True, indent=20, gap=0)
+        pdf.text(site.get("url", ""), size=9, color=LINK, indent=20, gap=2)
+        info = site.get("personal_info") or {}
+        for key, label in (("name", "Имя"), ("phone", "Телефон"), ("bio", "Описание")):
+            if info.get(key):
+                pdf.text(f"{label}: {info[key]}", size=9, color=colors.HexColor("#444444"), indent=32, gap=0)
+        pdf.y -= 6
+
+
+def _password_section(pdf: ReportWriter, data: ComprehensiveReportRequest):
+    pwd_details = (data.privacy_score or {}).get("details", {}).get("password")
+    if not data.password and not pwd_details:
+        pdf.section("3. Анализ пароля")
+        pdf.text("Пароль не был предоставлен для анализа", size=12, color=colors.gray)
+        return
+
+    if not data.password:
+        pdf.section("3. Анализ пароля")
+        pdf.text(f"Длина пароля: {pwd_details.get('password_length', 'N/A')} символов", size=12)
+        pdf.text(f"Найден в утечках: {pwd_details.get('pwned_count', 0)} раз", size=12)
+        return
+
+    info = strength_details(data.password)
+    pdf.section("3. Анализ пароля", f"Длина: {info['length']} символов, оценка: {info['score']}/100")
+    pdf.text(f"Надёжность: {info['strength'].upper()}", size=15, bold=True,
+             color=GREEN if info["score"] >= 60 else YELLOW if info["score"] >= 40 else RED)
+    pdf.text(f"Энтропия: ~{info['entropy_bits']} бит", size=11)
+    if pwd_details and "pwned_count" in pwd_details:
+        pwned = pwd_details["pwned_count"]
+        pdf.text(f"Найден в утечках (HIBP): {pwned} раз", size=12, bold=bool(pwned),
+                 color=RED if pwned else GREEN)
+
+    pdf.heading("Найденные проблемы:")
+    if info["issues"]:
+        for issue in info["issues"]:
+            pdf.bullet(issue, color=RED)
+    else:
+        pdf.text("✓ Пароль соответствует всем критериям надёжности", color=GREEN, indent=20)
+
+    if info["suggestions"]:
+        pdf.heading("Рекомендации по паролю:")
+        for suggestion in info["suggestions"]:
+            pdf.bullet(suggestion)
+
+
+def _score_section(pdf: ReportWriter, score: dict):
+    score_val = score.get("score", 0)
+    rating = score.get("rating", "неизвестно")
+    pdf.section("4. Общий рейтинг приватности", f"Рейтинг: {score_val} / 100")
+    pdf.text(f"Оценка: {rating.upper()}", size=18, bold=True, color=RATING_COLORS.get(rating, MUTED))
+    pdf.text(f"Общий штраф: {score.get('total_penalty', 0)} баллов", size=12)
+
+    details = score.get("details") or {}
+    if details:
+        pdf.heading("Детализация по категориям:")
+        if "email" in details:
+            d = details["email"]
+            pdf.bullet(f"Email: {d.get('breach_count', 0)} утечек, штраф: -{d.get('breach_penalty', 0)}")
+        if "username" in details:
+            d = details["username"]
+            sites = d.get("found_on_sites", d.get("spread_count", 0))
+            pdf.bullet(f"Username: найден на {sites} сайтах, штраф: -{d.get('spread_penalty', 0)}")
+        if "password" in details:
+            d = details["password"]
+            pdf.bullet(f"Пароль: найден в {d.get('pwned_count', 0)} утечках, "
+                       f"штраф: -{d.get('total_password_penalty', 0)}")
+
+    recommendations = score.get("recommendations") or []
+    if recommendations:
+        pdf.heading("Персональные рекомендации:")
+        for rec in recommendations:
+            pdf.bullet(rec)
 
 
 @router.post("/comprehensive")
 async def generate_comprehensive_report(data: ComprehensiveReportRequest):
-    """
-    Генерирует комплексный PDF-отчёт по всем параметрам:
-    - Email и утечки
-    - Username и найденные сайты
-    - Анализ пароля
-    - Privacy Score и рекомендации
-    """
-    # Уникальное имя файла
-    report_id = uuid.uuid4().hex[:8]
-    filename = f"comprehensive_report_{report_id}.pdf"
-    filepath = os.path.join("reports", filename)
-    os.makedirs("reports", exist_ok=True)
-
-    c = canvas.Canvas(filepath, pagesize=A4)
-    width, height = A4
-    y = height - 60  # Начальная позиция по Y
-
-    # ==================== ТИТУЛЬНАЯ СТРАНИЦА ====================
-    c.setFillColor(colors.HexColor("#1a1a2e"))
-    c.rect(0, 0, width, height, fill=True, stroke=False)
-
-    c.setFillColor(colors.HexColor("#00f0ff"))
-    c.setFont("DejaVu-Bold", 32)
-    c.drawString(60, height - 180, "DIGITAL ALIBI")
-
-    c.setFillColor(colors.white)
-    c.setFont("DejaVu-Bold", 22)
-    c.drawString(60, height - 230, "Комплексный отчёт о цифровом следе")
-
-    c.setFont("DejaVu", 14)
-    c.setFillColor(colors.HexColor("#8888aa"))
-    c.drawString(60, height - 270, f"Дата генерации: {datetime.datetime.now().strftime('%d.%m.%Y %H:%M')}")
-
-    # Проверяемые данные
-    c.setFont("DejaVu", 12)
-    c.setFillColor(colors.white)
-    items_y = height - 330
+    """Комплексный PDF: email и утечки, username и найденные аккаунты, пароль, Privacy Score."""
+    pdf = ReportWriter()
+    _title_page(pdf, data)
     if data.email:
-        c.drawString(60, items_y, f"Email: {data.email}")
-        items_y -= 25
+        _email_section(pdf, data)
     if data.username:
-        c.drawString(60, items_y, f"Username: {data.username}")
-        items_y -= 25
-    if data.password:
-        c.drawString(60, items_y, "Password: **** (анализ выполнен)")
-        items_y -= 25
-
-    # Footer титульной страницы
-    c.setFont("DejaVu", 10)
-    c.setFillColor(colors.HexColor("#00ff88"))
-    c.drawString(60, 100, "Anti-OSINT Instrument")
-    c.setFillColor(colors.HexColor("#8888aa"))
-    c.drawString(60, 75, "Данный отчёт создан в образовательных целях.")
-
-    c.showPage()
-
-    # ==================== СТРАНИЦА 2: EMAIL ====================
-    y = height - 60
-    page_num = 2
-
-    if data.email:
-        # Заголовок секции
-        c.setFillColor(colors.HexColor("#1a1a2e"))
-        c.rect(0, height - 80, width, 80, fill=True, stroke=False)
-        c.setFillColor(colors.HexColor("#00f0ff"))
-        c.setFont("DejaVu-Bold", 20)
-        c.drawString(40, height - 45, "1. Анализ Email")
-
-        c.setFillColor(colors.white)
-        c.setFont("DejaVu", 12)
-        c.drawString(40, height - 70, f"Проверяемый email: {data.email}")
-
-        y = height - 120
-
-        # Данные об утечках
-        if data.email_breaches:
-            breach_count = len(data.email_breaches)
-            risk = "низкий" if breach_count == 0 else "средний" if breach_count < 3 else "высокий"
-            risk_colors = {"низкий": "#2ecc71", "средний": "#f39c12", "высокий": "#e74c3c"}
-
-            c.setFillColor(colors.HexColor(risk_colors.get(risk, "#888888")))
-            c.setFont("DejaVu-Bold", 16)
-            c.drawString(40, y, f"Уровень риска: {risk.upper()}")
-            y -= 30
-
-            c.setFillColor(colors.black)
-            c.setFont("DejaVu", 13)
-            c.drawString(40, y, f"Найдено утечек: {breach_count}")
-            y -= 35
-
-            if breach_count > 0:
-                c.setFont("DejaVu-Bold", 13)
-                c.drawString(40, y, "Затронутые базы данных:")
-                y -= 25
-                c.setFont("DejaVu", 11)
-
-                for breach in data.email_breaches:
-                    if y < 60:
-                        y = _add_new_page(c, width, height, page_num)
-                        page_num += 1
-
-                    if isinstance(breach, dict):
-                        name = breach.get("name", "Неизвестно")
-                        date = breach.get("date", "")
-                        c.drawString(60, y, f"• {name}")
-                        if date:
-                            c.setFillColor(colors.gray)
-                            c.drawString(350, y, f"(дата: {date})")
-                            c.setFillColor(colors.black)
-                    else:
-                        c.drawString(60, y, f"• {breach}")
-                    y -= 22
-            else:
-                c.setFont("DejaVu", 13)
-                c.setFillColor(colors.HexColor("#2ecc71"))
-                c.drawString(40, y, "✓ Email не найден ни в одной известной утечке")
-        else:
-            c.setFont("DejaVu", 12)
-            c.setFillColor(colors.gray)
-            c.drawString(40, y, "Данные об утечках не предоставлены")
-
-    # ==================== СТРАНИЦА: USERNAME ====================
-    if data.username:
-        c.showPage()
-        page_num += 1
-        y = height - 60
-
-        c.setFillColor(colors.HexColor("#1a1a2e"))
-        c.rect(0, height - 80, width, 80, fill=True, stroke=False)
-        c.setFillColor(colors.HexColor("#00f0ff"))
-        c.setFont("DejaVu-Bold", 20)
-        c.drawString(40, height - 45, "2. Анализ Username")
-
-        c.setFillColor(colors.white)
-        c.setFont("DejaVu", 12)
-        c.drawString(40, height - 70, f"Проверяемый никнейм: {data.username}")
-
-        y = height - 120
-
-        if data.username_sites:
-            found_sites = [s for s in data.username_sites if s.get("exists", False)]
-            not_found_sites = [s for s in data.username_sites if not s.get("exists", False) and not s.get("error")]
-
-            c.setFillColor(colors.black)
-            c.setFont("DejaVu-Bold", 14)
-            c.drawString(40, y, f"Найдено на {len(found_sites)} из {len(data.username_sites)} платформ")
-            y -= 30
-
-            if found_sites:
-                c.setFont("DejaVu-Bold", 13)
-                c.drawString(40, y, "Обнаруженные аккаунты:")
-                y -= 25
-                c.setFont("DejaVu", 10)
-
-                for site in found_sites:
-                    if y < 60:
-                        y = _add_new_page(c, width, height, page_num)
-                        page_num += 1
-
-                    site_name = site.get("site", "Неизвестно")
-                    site_url = site.get("url", "")
-                    c.drawString(60, y, f"• {site_name}")
-                    c.setFillColor(colors.HexColor("#0077cc"))
-                    c.drawString(250, y, site_url[:60])
-                    c.setFillColor(colors.black)
-                    y -= 20
-
-            if not_found_sites:
-                if y < 100:
-                    y = _add_new_page(c, width, height, page_num)
-                    page_num += 1
-                y -= 10
-                c.setFont("DejaVu-Bold", 13)
-                c.drawString(40, y, "Аккаунт НЕ найден на:")
-                y -= 25
-                c.setFont("DejaVu", 10)
-
-                for site in not_found_sites[:15]:  # Ограничиваем 15 сайтами
-                    site_name = site.get("site", "Неизвестно")
-                    c.drawString(60, y, f"○ {site_name}")
-                    y -= 18
-
-                if len(not_found_sites) > 15:
-                    c.setFillColor(colors.gray)
-                    c.drawString(60, y, f"... и ещё {len(not_found_sites) - 15} платформ")
-        else:
-            c.setFont("DejaVu", 12)
-            c.setFillColor(colors.gray)
-            c.drawString(40, y, "Данные о проверке username не предоставлены")
-
-    # ==================== СТРАНИЦА: ПАРОЛЬ ====================
-    if data.password:
-        c.showPage()
-        page_num += 1
-        y = height - 60
-
-        c.setFillColor(colors.HexColor("#1a1a2e"))
-        c.rect(0, height - 80, width, 80, fill=True, stroke=False)
-        c.setFillColor(colors.HexColor("#00f0ff"))
-        c.setFont("DejaVu-Bold", 20)
-        c.drawString(40, height - 45, "3. Анализ Пароля")
-
-        c.setFillColor(colors.white)
-        c.setFont("DejaVu", 12)
-        c.drawString(40, height - 70, f"Проверен пароль (длина: {len(data.password)} символов)")
-
-        y = height - 120
-
-        # Оценка надёжности пароля
-        c.setFillColor(colors.black)
-        c.setFont("DejaVu-Bold", 13)
-        c.drawString(40, y, "Критерии оценки:")
-        y -= 25
-
-        criteria = []
-        if len(data.password) >= 12:
-            criteria.append(("✓ Длина пароля: хороший", "зелёный"))
-        elif len(data.password) >= 8:
-            criteria.append(("△ Длина пароля: средняя", "жёлтый"))
-        else:
-            criteria.append(("✗ Длина пароля: недостаточная", "красный"))
-
-        if any(c.islower() for c in data.password):
-            criteria.append(("✓ Содержит строчные буквы", "зелёный"))
-        else:
-            criteria.append(("✗ Нет строчных букв", "красный"))
-
-        if any(c.isupper() for c in data.password):
-            criteria.append(("✓ Содержит заглавные буквы", "зелёный"))
-        else:
-            criteria.append(("✗ Нет заглавных букв", "красный"))
-
-        if any(c.isdigit() for c in data.password):
-            criteria.append(("✓ Содержит цифры", "зелёный"))
-        else:
-            criteria.append(("✗ Нет цифр", "красный"))
-
-        if any(c in "!@#$%^&*()_+-=[]{}|;:,.<>?/~`" for c in data.password):
-            criteria.append(("✓ Содержит спецсимволы", "зелёный"))
-        else:
-            criteria.append(("✗ Нет спецсимволов", "красный"))
-
-        criterion_colors = {"зелёный": "#2ecc71", "жёлтый": "#f39c12", "красный": "#e74c3c"}
-
-        c.setFont("DejaVu", 11)
-        for criterion, color_key in criteria:
-            c.setFillColor(colors.HexColor(criterion_colors[color_key]))
-            c.drawString(60, y, criterion)
-            y -= 22
-
-        # Рекомендации по паролю
-        y -= 10
-        c.setFont("DejaVu-Bold", 13)
-        c.setFillColor(colors.black)
-        c.drawString(40, y, "Рекомендации по паролю:")
-        y -= 25
-        c.setFont("DejaVu", 11)
-        c.setFillColor(colors.black)
-
-        pwd_recommendations = []
-        if len(data.password) < 12:
-            pwd_recommendations.append("Увеличьте длину пароля минимум до 12 символов")
-        if not any(c.isupper() for c in data.password):
-            pwd_recommendations.append("Добавьте заглавные буквы (A-Z)")
-        if not any(c.isdigit() for c in data.password):
-            pwd_recommendations.append("Добавьте цифры (0-9)")
-        if not any(c in "!@#$%^&*()_+-=[]{}|;:,.<>?/~`" for c in data.password):
-            pwd_recommendations.append("Добавьте спецсимволы (!@#$%...)")
-        if len(data.password) < 8:
-            pwd_recommendations.append("Пароль слишком короткий! Используйте минимум 8 символов")
-
-        if pwd_recommendations:
-            for rec in pwd_recommendations:
-                c.drawString(60, y, f"• {rec}")
-                y -= 22
-        else:
-            c.setFillColor(colors.HexColor("#2ecc71"))
-            c.drawString(60, y, "✓ Пароль соответствует всем критериям надёжности")
-    elif data.privacy_score and data.privacy_score.get("details", {}).get("password"):
-        # Если пароль не передан, но есть данные из privacy_score
-        pwd_details = data.privacy_score["details"]["password"]
-        c.showPage()
-        page_num += 1
-        y = height - 60
-
-        c.setFillColor(colors.HexColor("#1a1a2e"))
-        c.rect(0, height - 80, width, 80, fill=True, stroke=False)
-        c.setFillColor(colors.HexColor("#00f0ff"))
-        c.setFont("DejaVu-Bold", 20)
-        c.drawString(40, height - 45, "3. Анализ Пароля")
-
-        y = height - 120
-        c.setFillColor(colors.black)
-        c.setFont("DejaVu", 12)
-        c.drawString(40, y, f"Длина пароля: {pwd_details.get('password_length', 'N/A')} символов")
-        y -= 25
-        c.drawString(40, y, f"Найден в утечках: {pwd_details.get('pwned_count', 0)} раз")
-    else:
-        # Если пароль вообще не проверялся
-        c.showPage()
-        page_num += 1
-        y = height - 60
-        c.setFillColor(colors.HexColor("#1a1a2e"))
-        c.rect(0, height - 80, width, 80, fill=True, stroke=False)
-        c.setFillColor(colors.HexColor("#00f0ff"))
-        c.setFont("DejaVu-Bold", 20)
-        c.drawString(40, height - 45, "3. Анализ Пароля")
-        y = height - 120
-        c.setFillColor(colors.gray)
-        c.setFont("DejaVu", 12)
-        c.drawString(40, y, "Пароль не был предоставлен для анализа")
-
-    # ==================== СТРАНИЦА: PRIVACY SCORE ====================
+        _username_section(pdf, data)
+    _password_section(pdf, data)
     if data.privacy_score:
-        c.showPage()
-        page_num += 1
-        y = height - 60
+        _score_section(pdf, data.privacy_score)
 
-        score = data.privacy_score
-        score_val = score.get("score", 0)
-        rating = score.get("rating", "неизвестно")
-        emoji = score.get("emoji", "❓")
+    pdf.section("Общие рекомендации")
+    for rec in GENERAL_RECOMMENDATIONS:
+        pdf.bullet(rec)
+    pdf.y -= 20
+    pdf.ensure_space(50)
+    pdf.c.setStrokeColor(colors.lightgrey)
+    pdf.c.line(pdf.LEFT, pdf.y, pdf.width - pdf.LEFT, pdf.y)
+    pdf.y -= 20
+    pdf.text("Данный отчёт создан инструментом Digital Alibi (Anti-OSINT). Все данные получены из "
+             "открытых источников и предоставлены исключительно в образовательных целях.",
+             size=9, color=colors.gray)
 
-        c.setFillColor(colors.HexColor("#1a1a2e"))
-        c.rect(0, height - 80, width, 80, fill=True, stroke=False)
-        c.setFillColor(colors.HexColor("#00f0ff"))
-        c.setFont("DejaVu-Bold", 20)
-        c.drawString(40, height - 45, "4. Общий рейтинг приватности")
-
-        c.setFillColor(colors.white)
-        c.setFont("DejaVu-Bold", 14)
-        c.drawString(40, height - 70, f"{emoji}  Рейтинг: {score_val} / 100")
-
-        y = height - 120
-
-        # Классификация
-        score_colors = {"отлично": "#2ecc71", "хорошо": "#00f0ff", "удовлетворительно": "#f39c12",
-                        "плохо": "#ff6b6b", "критично": "#ff006e"}
-        color = score_colors.get(rating, "#8888aa")
-
-        c.setFillColor(colors.HexColor(color))
-        c.setFont("DejaVu-Bold", 18)
-        c.drawString(40, y, f"Оценка: {rating.upper()}")
-        y -= 35
-
-        c.setFillColor(colors.black)
-        c.setFont("DejaVu", 12)
-        c.drawString(40, y, f"Общий штраф: {score.get('total_penalty', 0)} баллов")
-        y -= 30
-
-        # Детализация штрафов
-        details = score.get("details", {})
-        if details:
-            c.setFont("DejaVu-Bold", 13)
-            c.drawString(40, y, "Детализация по категориям:")
-            y -= 25
-            c.setFont("DejaVu", 11)
-
-            if "email" in details:
-                email_data = details["email"]
-                breach_count = email_data.get("breach_count", 0)
-                penalty = email_data.get("breach_penalty", 0)
-                c.drawString(60, y, f"Email: {breach_count} утечек, штраф: -{penalty}")
-                y -= 22
-
-            if "username" in details:
-                uname_data = details["username"]
-                sites_count = uname_data.get("found_on_sites", 0)
-                penalty = uname_data.get("spread_penalty", 0)
-                c.drawString(60, y, f"Username: найден на {sites_count} сайтах, штраф: -{penalty}")
-                y -= 22
-
-            if "password" in details:
-                pwd_data = details["password"]
-                pwned = pwd_data.get("pwned_count", 0)
-                penalty = pwd_data.get("total_password_penalty", 0)
-                c.drawString(60, y, f"Пароль: найден в {pwned} утечках, штраф: -{penalty}")
-                y -= 22
-
-        # Рекомендации
-        y -= 15
-        recommendations = score.get("recommendations", [])
-        if recommendations:
-            c.setFont("DejaVu-Bold", 13)
-            c.drawString(40, y, "Персональные рекомендации:")
-            y -= 25
-            c.setFont("DejaVu", 11)
-
-            for rec in recommendations:
-                if y < 60:
-                    y = _add_new_page(c, width, height, page_num)
-                    page_num += 1
-                c.drawString(60, y, f"• {rec}")
-                y -= 22
-
-    # ==================== ЗАКЛЮЧИТЕЛЬНАЯ СТРАНИЦА ====================
-    c.showPage()
-    page_num += 1
-    y = height - 60
-
-    c.setFillColor(colors.HexColor("#1a1a2e"))
-    c.rect(0, height - 80, width, 80, fill=True, stroke=False)
-    c.setFillColor(colors.HexColor("#00f0ff"))
-    c.setFont("DejaVu-Bold", 20)
-    c.drawString(40, height - 45, "Общие рекомендации")
-
-    y = height - 120
-    c.setFillColor(colors.black)
-    c.setFont("DejaVu", 11)
-
-    general_recommendations = [
-        "Используйте менеджер паролей (Bitwarden, KeePass, 1Password)",
-        "Включите двухфакторную аутентификацию (2FA) на всех критичных сервисах",
-        "Используйте разные никнеймы для разных платформ",
-        "Рассмотрите использование одноразовых email-адресов для регистрации",
-        "Регулярно проверяйте свои email на утечки данных",
-        "Очищайте EXIF-метаданные перед публикацией фотографий",
-        "Используйте фейковые данные при регистрации на сомнительных сайтах",
-        "Не используйте один пароль на нескольких сайтах",
-        "Проверяйте приватность своих аккаунтов в настройках соцсетей",
-        "Используйте VPN или Tor для анонимного browsing",
-    ]
-
-    for rec in general_recommendations:
-        if y < 60:
-            y = _add_new_page(c, width, height, page_num)
-            page_num += 1
-        c.drawString(60, y, f"• {rec}")
-        y -= 24
-
-    # Footer
-    y -= 30
-    c.setLineWidth(0.5)
-    c.setStrokeColor(colors.lightgrey)
-    c.line(40, y, width - 40, y)
-    y -= 20
-    c.setFont("DejaVu", 9)
-    c.setFillColor(colors.gray)
-    c.drawString(40, y, "Данный отчёт создан инструментом Digital Alibi (Anti-OSINT).")
-    c.drawString(40, y - 15, "Все данные получены из открытых источников и предоставлены исключительно в образовательных целях.")
-
-    c.save()
-    return FileResponse(filepath, media_type="application/pdf", filename="digital_alibi_report.pdf")
+    return _pdf_response(pdf.finish(), "digital_alibi_report.pdf")

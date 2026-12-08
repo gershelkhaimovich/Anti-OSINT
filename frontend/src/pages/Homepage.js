@@ -134,7 +134,7 @@ const Homepage = () => {
             className="hero-stats"
           >
             <div className="stat-item">
-              <div className="stat-value">48+</div>
+              <div className="stat-value">50</div>
               <div className="stat-label">Платформ для проверки</div>
             </div>
             <div className="stat-divider"></div>

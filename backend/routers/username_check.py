@@ -1,185 +1,210 @@
-import httpx
 import asyncio
+import html as html_lib
 import re
+from typing import Optional
+
+import httpx
 from fastapi import APIRouter, HTTPException
 
 router = APIRouter(prefix="/check", tags=["Username Check"])
 
+USERNAME_RE = re.compile(r"^[a-zA-Z0-9_.-]{3,30}$")
+REQUEST_TIMEOUT = 8.0
+USER_AGENT = (
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+    "(KHTML, like Gecko) Chrome/124.0 Safari/537.36"
+)
+MAX_HTML_BYTES = 500_000
+
 
 def validate_username(username: str) -> bool:
-    """Проверяет корректность формата username."""
-    # Разрешаем буквы, цифры, подчёркивание и дефис, длина 3-30 символов
-    pattern = r"^[a-zA-Z0-9_-]{3,30}$"
-    return re.match(pattern, username) is not None
+    """Буквы, цифры, «_», «-», «.»; длина 3-30 символов."""
+    return USERNAME_RE.match(username) is not None
 
-# Словарь популярных сайтов с шаблонами URL и методами проверки
+
+def _site(name, url, *indicators, osint=False, api_check=False):
+    return {
+        "name": name,
+        "url": url,
+        "not_found_indicators": list(indicators),
+        "osint": osint,
+        "api_check": api_check,
+    }
+
+
+# osint=True — со страницы профиля пытаемся извлечь имя, bio и телефон
 SITES = [
-    {"name": "GitHub", "url": "https://github.com/{}", "check_exists": True,
-     "not_found_indicators": ["Not found", "404:", "This is not the page"]},
-    {"name": "GitLab", "url": "https://gitlab.com/{}", "check_exists": True,
-     "not_found_indicators": ["Not found", "The page you are looking for"]},
-    {"name": "Habr", "url": "https://habr.com/ru/users/{}/", "check_exists": True,
-     "not_found_indicators": ["Пользователь не найден", "404"]},
-    {"name": "Pikabu", "url": "https://pikabu.ru/@{}", "check_exists": True,
-     "not_found_indicators": ["Такой страницы не существует", "404"]},
-    {"name": "Steam", "url": "https://steamcommunity.com/id/{}", "check_exists": True,
-     "not_found_indicators": ["The specified profile is private or does not exist"]},
-    {"name": "VK", "url": "https://vk.com/{}", "check_exists": True,
-     "not_found_indicators": ["404 Not Found", "Данная страница не найдена"]},
-    {"name": "Twitter/X", "url": "https://twitter.com/{}", "check_exists": True,
-     "not_found_indicators": ["This account doesn't exist", "Page not found"]},
-    {"name": "Reddit", "url": "https://www.reddit.com/user/{}", "check_exists": True,
-     "not_found_indicators": ["Sorry, nobody on Reddit goes by that name", "404"]},
-    {"name": "Instagram", "url": "https://www.instagram.com/{}/", "check_exists": True,
-     "not_found_indicators": ["Sorry, this page isn't available", "Page Not Found"]},
-    {"name": "TikTok", "url": "https://www.tiktok.com/@{}", "check_exists": True,
-     "not_found_indicators": ["This account doesn't exist"]},
-    {"name": "YouTube", "url": "https://www.youtube.com/@{}", "check_exists": True,
-     "not_found_indicators": ["404 Not Found", "This page isn't available"]},
-    {"name": "Twitch", "url": "https://www.twitch.tv/{}", "check_exists": True,
-     "not_found_indicators": ["This channel doesn't exist"]},
-    {"name": "Pinterest", "url": "https://www.pinterest.com/{}/", "check_exists": True,
-     "not_found_indicators": ["This page is unavailable", "Page not found"]},
-    {"name": "Tumblr", "url": "https://{}.tumblr.com/", "check_exists": True,
-     "not_found_indicators": ["There's nothing here", "Site not found"]},
-    {"name": "WordPress", "url": "https://{}.wordpress.com/", "check_exists": True,
-     "not_found_indicators": ["Do you want to register", "No site found"]},
-    {"name": "Blogger", "url": "https://{}.blogspot.com/", "check_exists": True,
-     "not_found_indicators": ["Sorry, the blog you were looking for does not exist"]},
-    {"name": "SoundCloud", "url": "https://soundcloud.com/{}", "check_exists": True,
-     "not_found_indicators": ["Sounds like someone got dropped into an unfamiliar place"]},
-    {"name": "Spotify", "url": "https://open.spotify.com/user/{}", "check_exists": True,
-     "not_found_indicators": ["Page not found", "This page doesn't exist"]},
-    {"name": "Telegram", "url": "https://t.me/{}", "check_exists": True,
-     "not_found_indicators": ["If you have Telegram", "you can contact", "No one is using this username yet"]},
-    {"name": "Mastodon", "url": "https://mastodon.social/@{}", "check_exists": True,
-     "not_found_indicators": ["Page not found", "The page you are looking for"]},
-    {"name": "Dribbble", "url": "https://dribbble.com/{}", "check_exists": True,
-     "not_found_indicators": ["The page you requested doesn't exist"]},
-    {"name": "Behance", "url": "https://www.behance.net/{}", "check_exists": True,
-     "not_found_indicators": ["404 - Page Not Found", "This profile is not available"]},
-    {"name": "Figma", "url": "https://www.figma.com/@{}", "check_exists": True,
-     "not_found_indicators": ["This page could not be found"]},
-    {"name": "DeviantArt", "url": "https://www.deviantart.com/{}", "check_exists": True,
-     "not_found_indicators": ["Page not found", "This user has disabled their profile"]},
-    {"name": "Flickr", "url": "https://www.flickr.com/people/{}", "check_exists": True,
-     "not_found_indicators": ["Photo not found", "This user has been deleted"]},
-    {"name": "500px", "url": "https://500px.com/p/{}", "check_exists": True,
-     "not_found_indicators": ["Page not found"]},
-    {"name": "Last.fm", "url": "https://www.last.fm/user/{}", "check_exists": True,
-     "not_found_indicators": ["This user doesn't exist"]},
-    {"name": "Goodreads", "url": "https://www.goodreads.com/{}", "check_exists": True,
-     "not_found_indicators": ["Page Not Found", "This user has been deactivated"]},
-    {"name": "IMDb", "url": "https://www.imdb.com/user/{}", "check_exists": True,
-     "not_found_indicators": ["Page not found", "404 Error"]},
-    {"name": "Codecademy", "url": "https://www.codecademy.com/profiles/{}", "check_exists": True,
-     "not_found_indicators": ["This profile could not be found"]},
-    {"name": "LeetCode", "url": "https://leetcode.com/{}", "check_exists": True,
-     "not_found_indicators": ["Page not found", "This user does not exist"]},
-    {"name": "Codeforces", "url": "https://codeforces.com/profile/{}", "check_exists": True,
-     "not_found_indicators": ["User not found"]},
-    {"name": "HackerRank", "url": "https://www.hackerrank.com/{}", "check_exists": True,
-     "not_found_indicators": ["This user doesn't exist", "Page not found"]},
-    {"name": " itch.io", "url": "https://{}.itch.io/", "check_exists": True,
-     "not_found_indicators": ["This page doesn't exist"]},
-    {"name": "Roblox", "url": "https://www.roblox.com/user.aspx?username={}", "check_exists": True,
-     "not_found_indicators": ["User not found"]},
-    {"name": "Minecraft", "url": "https://api.mojang.com/users/profiles/minecraft/{}", "check_exists": False, "api_check": True},
-    {"name": "NameMC", "url": "https://namemc.com/profile/{}", "check_exists": True,
-     "not_found_indicators": ["Profile not found"]},
-    {"name": "Medium", "url": "https://medium.com/@{}", "check_exists": True,
-     "not_found_indicators": ["Out of nothing, something", "Page not found"]},
-    {"name": "Substack", "url": "https://substack.com/@{}", "check_exists": True,
-     "not_found_indicators": ["Page not found"]},
-    {"name": "Patreon", "url": "https://www.patreon.com/{}", "check_exists": True,
-     "not_found_indicators": ["We couldn't find that page", "Page not found"]},
-    {"name": "OnlyFans", "url": "https://onlyfans.com/{}", "check_exists": True,
-     "not_found_indicators": ["No posts", "This account doesn't exist"]},
-    {"name": "Linktree", "url": "https://linktr.ee/{}", "check_exists": True,
-     "not_found_indicators": ["The page you're looking for doesn't exist"]},
-    {"name": "Carrd", "url": "https://{}.carrd.co/", "check_exists": True,
-     "not_found_indicators": ["This Carrd doesn't exist"]},
-    {"name": "About.me", "url": "https://about.me/{}", "check_exists": True,
-     "not_found_indicators": ["We can't find that username"]},
-    {"name": "Gravatar", "url": "https://en.gravatar.com/{}", "check_exists": True,
-     "not_found_indicators": ["Gravatar not found"]},
-    {"name": "Keybase", "url": "https://keybase.io/{}", "check_exists": True,
-     "not_found_indicators": ["User not found"]},
-    {"name": "ProductHunt", "url": "https://www.producthunt.com/@{}", "check_exists": True,
-     "not_found_indicators": ["We couldn't find that user"]},
-    {"name": "AngelList", "url": "https://angel.co/u/{}", "check_exists": True,
-     "not_found_indicators": ["We couldn't find the page you're looking for"]},
+    # Разработка
+    _site("GitHub", "https://github.com/{}", "Not Found", "This is not the web page you are looking for", osint=True),
+    _site("GitLab", "https://gitlab.com/{}", "The page you're looking for could not be found", osint=True),
+    _site("Bitbucket", "https://bitbucket.org/{}/", "Resource not found"),
+    _site("CodePen", "https://codepen.io/{}", "I'm afraid you've found a page that doesn't exist", osint=True),
+    _site("Docker Hub", "https://hub.docker.com/u/{}", "Page Not Found"),
+    _site("Habr", "https://habr.com/ru/users/{}/", "Пользователь не найден", "Страница не найдена", osint=True),
+    _site("LeetCode", "https://leetcode.com/u/{}/", "Page Not Found", "This user does not exist"),
+    _site("Codeforces", "https://codeforces.com/profile/{}", "User not found"),
+    _site("HackerRank", "https://www.hackerrank.com/profile/{}", "This user doesn't exist", "Page not found"),
+    _site("Codecademy", "https://www.codecademy.com/profiles/{}", "This profile could not be found"),
+    _site("Keybase", "https://keybase.io/{}", "User not found", "Sorry, no such user"),
+    _site("itch.io", "https://{}.itch.io/", "This page doesn't exist"),
+    # Соцсети и мессенджеры
+    _site("VK", "https://vk.com/{}", "404 Not Found", "Данная страница не найдена", osint=True),
+    _site("Telegram", "https://t.me/{}", 'you can contact <a class="tgme_username_link"', "No one is using this username yet", osint=True),
+    _site("Twitter/X", "https://twitter.com/{}", "This account doesn't exist", "Page not found", osint=True),
+    _site("Instagram", "https://www.instagram.com/{}/", "Sorry, this page isn't available", "Page Not Found", osint=True),
+    _site("Threads", "https://www.threads.net/@{}", "Sorry, this page isn't available", osint=True),
+    _site("Bluesky", "https://bsky.app/profile/{}.bsky.social", "Profile not found", osint=True),
+    _site("Mastodon", "https://mastodon.social/@{}", "The page you are looking for isn't here", osint=True),
+    _site("Reddit", "https://www.reddit.com/user/{}", "Sorry, nobody on Reddit goes by that name", osint=True),
+    _site("TikTok", "https://www.tiktok.com/@{}", "Couldn't find this account", "This account doesn't exist", osint=True),
+    _site("Pikabu", "https://pikabu.ru/@{}", "Такой страницы не существует", "Пользователь не найден", osint=True),
+    _site("DTF", "https://dtf.ru/u/{}", "Страница не найдена"),
+    _site("VC.ru", "https://vc.ru/u/{}", "Страница не найдена"),
+    _site("Tumblr", "https://{}.tumblr.com/", "There's nothing here", "Site not found"),
+    _site("Pinterest", "https://www.pinterest.com/{}/", "This page is unavailable", "Page not found", osint=True),
+    # Видео, музыка, стримы
+    _site("YouTube", "https://www.youtube.com/@{}", "This page isn't available", "404 Not Found", osint=True),
+    _site("Twitch", "https://www.twitch.tv/{}", "Sorry. Unless you've got a time machine, that content is unavailable"),
+    _site("Vimeo", "https://vimeo.com/{}", "Sorry, we couldn't find that page"),
+    _site("SoundCloud", "https://soundcloud.com/{}", "We can't find that user", "Sounds like someone got dropped into an unfamiliar place", osint=True),
+    _site("Spotify", "https://open.spotify.com/user/{}", "Page not found", "This page doesn't exist"),
+    _site("Last.fm", "https://www.last.fm/user/{}", "Page Not Found", "This user doesn't exist"),
+    _site("Steam", "https://steamcommunity.com/id/{}", "The specified profile could not be found", "The specified profile is private or does not exist", osint=True),
+    # Дизайн и фото
+    _site("Dribbble", "https://dribbble.com/{}", "Whoops, that page is gone", "The page you requested doesn't exist", osint=True),
+    _site("Behance", "https://www.behance.net/{}", "Oops! We can't find that page", "This profile is not available", osint=True),
+    _site("DeviantArt", "https://www.deviantart.com/{}", "Llama not found", "Page not found"),
+    _site("Flickr", "https://www.flickr.com/people/{}", "Page not found", "This user has been deleted"),
+    _site("500px", "https://500px.com/p/{}", "Oops! This page doesn't exist", "Page not found"),
+    # Блоги и публикации
+    _site("Medium", "https://medium.com/@{}", "Out of nothing, something", "PAGE NOT FOUND", osint=True),
+    _site("Substack", "https://substack.com/@{}", "Page not found"),
+    _site("WordPress", "https://{}.wordpress.com/", "Do you want to register", "doesn&#8217;t exist"),
+    _site("Blogger", "https://{}.blogspot.com/", "Sorry, the blog you were looking for does not exist"),
+    _site("Goodreads", "https://www.goodreads.com/{}", "Page Not Found"),
+    # Игры
+    _site("Minecraft", "https://api.mojang.com/users/profiles/minecraft/{}", api_check=True),
+    _site("Roblox", "https://www.roblox.com/user.aspx?username={}", "Page cannot be found or no longer exists", "User not found"),
+    # Монетизация и ссылки
+    _site("Patreon", "https://www.patreon.com/{}", "This page could not be found", "We couldn't find that page"),
+    _site("Linktree", "https://linktr.ee/{}", "The page you’re looking for doesn’t exist", "The page you're looking for doesn't exist", osint=True),
+    _site("About.me", "https://about.me/{}", "We can't find that username", "Page not found"),
+    _site("Gravatar", "https://gravatar.com/{}", "Uh oh. Page not found", "Gravatar not found", osint=True),
+    _site("ProductHunt", "https://www.producthunt.com/@{}", "We seem to have lost this page", "We couldn't find that user"),
 ]
 
+# Заголовки, которые сайты подставляют вместо имени пользователя
+_GENERIC_TITLES = {
+    "instagram", "tiktok", "redirect", "x", "twitter", "telegram", "vk", "вконтакте",
+    "login", "log in", "sign in", "войти", "reddit", "youtube", "medium", "pinterest",
+}
 
-async def check_site(session: httpx.AsyncClient, username: str, site: dict) -> dict:
+_PHONE_RE = re.compile(r"(?<![\d\w])\+\d{1,3}[\s\-(]*\d{2,4}[\s\-)]*\d{3}[\s\-]*\d{2}[\s\-]*\d{2,4}(?!\d)")
+
+
+def _meta(html: str, prop: str) -> Optional[str]:
+    """Значение <meta property|name="prop" content="..."> в любом порядке атрибутов."""
+    for pattern in (
+        rf'<meta[^>]*(?:property|name)=["\']{re.escape(prop)}["\'][^>]*content=["\']([^"\']*)["\']',
+        rf'<meta[^>]*content=["\']([^"\']*)["\'][^>]*(?:property|name)=["\']{re.escape(prop)}["\']',
+    ):
+        match = re.search(pattern, html, re.IGNORECASE)
+        if match:
+            value = html_lib.unescape(match.group(1)).strip()
+            if value:
+                return value
+    return None
+
+
+def extract_personal_info(html: str) -> dict:
+    """Извлекает публичную информацию профиля: имя, bio, аватар, телефон.
+
+    Источники — OpenGraph-теги и <title>; телефон ищется только в видимом
+    тексте и описании (не в скриптах), чтобы не ловить случайные числа.
+    """
+    html = html[:MAX_HTML_BYTES]
+    info = {}
+
+    name = _meta(html, "og:title")
+    if not name:
+        title = re.search(r"<title[^>]*>(.*?)</title>", html, re.IGNORECASE | re.DOTALL)
+        if title:
+            name = html_lib.unescape(title.group(1)).strip()
+    if name:
+        # «user | GitHub», «Имя — Habr» → берём первую часть
+        name = re.split(r"\s+[|–—-]\s+|\s+·\s+", name)[0].strip()
+        if len(name) > 2 and name.lower() not in _GENERIC_TITLES:
+            info["name"] = name[:120]
+
+    bio = _meta(html, "og:description") or _meta(html, "description")
+    if bio and len(bio) > 5:
+        info["bio"] = bio[:200]
+
+    avatar = _meta(html, "og:image")
+    if avatar and avatar.startswith("http"):
+        info["avatar"] = avatar
+
+    visible = re.sub(r"<(script|style)[^>]*>.*?</\1>", " ", html, flags=re.IGNORECASE | re.DOTALL)
+    visible = re.sub(r"<[^>]+>", " ", visible)
+    phone = _PHONE_RE.search((bio or "") + " " + visible)
+    if phone:
+        info["phone"] = re.sub(r"\s+", " ", phone.group(0)).strip()
+
+    return info
+
+
+async def check_site(session: httpx.AsyncClient, username: str, site: dict, with_osint: bool = True) -> dict:
     """Проверяет наличие аккаунта на одном сайте."""
     url = site["url"].format(username)
     result = {"site": site["name"], "url": url, "exists": False, "status_code": None, "error": None}
 
     try:
-        response = await session.get(url, follow_redirects=True, timeout=10.0)
+        response = await session.get(url, follow_redirects=True, timeout=REQUEST_TIMEOUT)
         result["status_code"] = response.status_code
 
         if site.get("api_check"):
-            # Для API-проверок (Minecraft) — проверяем JSON ответ
             if response.status_code == 200:
                 data = response.json()
                 result["exists"] = isinstance(data, dict) and "id" in data
-            else:
-                result["exists"] = False
-        else:
-            # Сначала проверяем статус-код
-            if response.status_code == 404:
-                result["exists"] = False
-            elif response.status_code >= 500:
-                result["exists"] = False
-                result["error"] = f"Ошибка сервера: {response.status_code}"
-            else:
-                # Для 200-х статусов анализируем контент страницы
-                # Если есть not_found_indicators — ищем их в HTML
-                not_found_indicators = site.get("not_found_indicators", [])
-                page_text = response.text
+        elif response.status_code in (401, 403, 429):
+            result["error"] = "Сайт ограничил автоматические запросы"
+        elif response.status_code >= 500:
+            result["error"] = f"Ошибка сервера: {response.status_code}"
+        elif response.status_code < 400:
+            page_text = response.text
+            lowered = page_text.lower()
+            result["exists"] = not any(ind.lower() in lowered for ind in site["not_found_indicators"])
 
-                # Проверяем наличие маркеров «страница не найдена»
-                found_indicator = None
-                for indicator in not_found_indicators:
-                    if indicator.lower() in page_text.lower():
-                        result["exists"] = False
-                        found_indicator = indicator
-                        break
-
-                # Если маркеров не найдено — считаем что аккаунт существует
-                if found_indicator is None:
-                    result["exists"] = True
-
+            if result["exists"] and with_osint and site.get("osint"):
+                personal_info = extract_personal_info(page_text)
+                if personal_info:
+                    result["personal_info"] = personal_info
     except httpx.TimeoutException:
         result["error"] = "Таймаут"
-    except httpx.RequestError as e:
-        result["error"] = str(e)
-    except Exception as e:
-        result["error"] = str(e)
+    except (httpx.HTTPError, ValueError) as e:
+        result["error"] = type(e).__name__
 
     return result
 
 
+async def check_all_sites(username: str, with_osint: bool = True) -> list:
+    """Параллельно проверяет username на всех сайтах из SITES."""
+    async with httpx.AsyncClient(headers={"User-Agent": USER_AGENT, "Accept-Language": "ru,en;q=0.8"}) as session:
+        tasks = [check_site(session, username, site, with_osint) for site in SITES]
+        return await asyncio.gather(*tasks)
+
+
 @router.get("/username/{username}")
 async def check_username(username: str):
-    """
-    Проверяет наличие аккаунта с данным никнеймом на 48 популярных сайтах.
-    Использует многопоточность (asyncio + httpx AsyncClient).
-    """
-    # Валидация формата username
+    """Проверяет наличие аккаунта с данным никнеймом на популярных сайтах."""
+    username = username.strip()
     if not validate_username(username):
         raise HTTPException(
             status_code=400,
-            detail="Некорректный формат username. Разрешены буквы, цифры, _ и -. Длина: 3-30 символов."
+            detail="Некорректный формат username. Разрешены буквы, цифры, «_», «-» и «.». Длина: 3-30 символов.",
         )
-    async with httpx.AsyncClient(
-        headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Anti-OSINT/1.0"}
-    ) as session:
-        tasks = [check_site(session, username, site) for site in SITES]
-        results = await asyncio.gather(*tasks)
+
+    results = await check_all_sites(username)
 
     found = [r for r in results if r["exists"]]
     not_found = [r for r in results if not r["exists"] and not r["error"]]

@@ -3,7 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { FaSearch, FaExclamationTriangle, FaCheckCircle, FaTimesCircle } from 'react-icons/fa';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell } from 'recharts';
 import axios from 'axios';
-import API_URL from '../config';
+import API_URL, { getErrorMessage } from '../config';
 import './EmailCheck.css';
 
 const EmailCheck = () => {
@@ -24,7 +24,7 @@ const EmailCheck = () => {
       const response = await axios.get(`${API_URL}/check/email/${encodeURIComponent(email)}`);
       setResult(response.data);
     } catch (err) {
-      setError('Ошибка при проверке email. Попробуйте позже.');
+      setError(await getErrorMessage(err, 'Ошибка при проверке email. Попробуйте позже.'));
     } finally {
       setLoading(false);
     }

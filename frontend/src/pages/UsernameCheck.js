@@ -3,7 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { FaSearch, FaCheck, FaTimes, FaExclamationTriangle, FaExternalLinkAlt, FaUser, FaPhone, FaUserSecret, FaInfoCircle } from 'react-icons/fa';
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip, Legend } from 'recharts';
 import axios from 'axios';
-import API_URL from '../config';
+import API_URL, { getErrorMessage } from '../config';
 import './UsernameCheck.css';
 
 const UsernameCheck = () => {
@@ -25,7 +25,7 @@ const UsernameCheck = () => {
       const response = await axios.get(`${API_URL}/check/username/${encodeURIComponent(username)}`);
       setResult(response.data);
     } catch (err) {
-      setError('Ошибка при проверке username. Попробуйте позже.');
+      setError(await getErrorMessage(err, 'Ошибка при проверке username. Попробуйте позже.'));
     } finally {
       setLoading(false);
     }
@@ -53,7 +53,7 @@ const UsernameCheck = () => {
           <FaSearch className="page-icon" /> USERNAME OSINT
         </motion.h1>
         <motion.p initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.2 }}>
-          Проверка никнейма на 48+ платформах. Узнайте, где «засветился» ваш username
+          Проверка никнейма на 50 платформах. Узнайте, где «засветился» ваш username
         </motion.p>
       </div>
 
