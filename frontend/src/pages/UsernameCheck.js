@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { FaSearch, FaCheck, FaTimes, FaExclamationTriangle, FaExternalLinkAlt, FaUser, FaPhone, FaUserSecret, FaInfoCircle } from 'react-icons/fa';
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip, Legend } from 'recharts';
 import axios from 'axios';
+import SecretInput from '../components/SecretInput';
 import API_URL, { getErrorMessage } from '../config';
 import './UsernameCheck.css';
 
@@ -65,9 +66,7 @@ const UsernameCheck = () => {
         transition={{ delay: 0.3 }}
       >
         <div className="input-group">
-          <input
-            type="text"
-            className="input-futuristic"
+          <SecretInput
             placeholder="Введите username для проверки..."
             value={username}
             onChange={(e) => setUsername(e.target.value)}

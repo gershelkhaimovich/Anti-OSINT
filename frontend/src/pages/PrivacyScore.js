@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { FaChartLine, FaShieldAlt, FaExclamationTriangle, FaCheck, FaEnvelope, FaUserSecret, FaKey, FaFilePdf } from 'react-icons/fa';
 import { RadarChart, PolarGrid, PolarAngleAxis, Radar, ResponsiveContainer, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Cell } from 'recharts';
 import axios from 'axios';
+import SecretInput from '../components/SecretInput';
 import API_URL, { getErrorMessage } from '../config';
 import './PrivacyScore.css';
 
@@ -47,7 +48,7 @@ const PrivacyScore = () => {
 
       if (email) {
         try {
-          const res = await axios.get(`${API_URL}/check/email/${encodeURIComponent(email)}`);
+          const res = await axios.post(`${API_URL}/check/email`, { email });
           if (res.data.breaches) breaches = res.data.breaches;
         } catch (e) {
           console.error('Ошибка при получении данных об email:', e);
@@ -173,9 +174,7 @@ const PrivacyScore = () => {
           
           <div className="form-group">
             <label><FaUserSecret /> Username</label>
-            <input
-              type="text"
-              className="input-futuristic"
+            <SecretInput
               placeholder="your_username"
               value={username}
               onChange={(e) => setUsername(e.target.value)}
@@ -184,12 +183,11 @@ const PrivacyScore = () => {
           
           <div className="form-group">
             <label><FaKey /> Password</label>
-            <input
-              type="text"
-              className="input-futuristic"
+            <SecretInput
               placeholder="Ваш пароль"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
+              autoComplete="new-password"
             />
           </div>
         </div>

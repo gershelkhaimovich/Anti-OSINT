@@ -20,7 +20,9 @@ SCHEMA = """
         password TEXT NOT NULL,
         password_strength TEXT,
         created_at TEXT NOT NULL
-    )
+    );
+    ALTER TABLE identities ADD COLUMN IF NOT EXISTS owner_hash TEXT;
+    CREATE INDEX IF NOT EXISTS identities_owner_idx ON identities (owner_hash);
 """
 
 

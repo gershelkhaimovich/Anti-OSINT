@@ -96,14 +96,14 @@ npm test -- --watchAll=false
 | Метод | Путь | Описание |
 |-------|------|----------|
 | GET | `/health` | Проверка работоспособности |
-| GET | `/check/email/{email}` | Проверка email на утечки |
+| POST | `/check/email` | Проверка email на утечки (email в теле запроса, не в URL) |
 | GET | `/generate/identity` | Генерация фейковой личности |
-| GET | `/report/generate?email=` | PDF-отчёт по email |
+| POST | `/report/generate` | PDF-отчёт по email |
 | POST | `/report/comprehensive` | Комплексный PDF-отчёт |
 | GET | `/check/username/{username}` | Проверка username на платформах |
 | POST | `/check/password` | Анализ надёжности пароля |
 | POST | `/privacy/score` | Расчёт Privacy Score |
-| GET/POST/PUT/DELETE | `/identities/` | Менеджер личностей |
+| GET/POST/PUT/DELETE | `/identities/` | Менеджер личностей (заголовок `X-Owner-Token`: каждый браузер видит только свои записи) |
 | GET | `/identities/generate` | Сгенерировать личность без сохранения |
 | POST | `/exif/analyze` | Анализ EXIF-метаданных |
 | POST | `/exif/clean` | Очистка EXIF и скачивание |
