@@ -1,14 +1,14 @@
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { FaKey, FaEye, FaEyeSlash, FaCheck, FaTimes, FaExclamationTriangle } from 'react-icons/fa';
+import { FaKey, FaCheck, FaTimes, FaExclamationTriangle } from 'react-icons/fa';
 import { RadarChart, PolarGrid, PolarAngleAxis, Radar, ResponsiveContainer } from 'recharts';
 import axios from 'axios';
+import SecretInput from '../components/SecretInput';
 import API_URL, { getErrorMessage } from '../config';
 import './PasswordCheck.css';
 
 const PasswordCheck = () => {
   const [password, setPassword] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState(null);
   const [error, setError] = useState(null);
@@ -82,23 +82,13 @@ const PasswordCheck = () => {
         transition={{ delay: 0.3 }}
       >
         <div className="input-group password-input-group">
-          <div className="input-wrapper">
-            <input
-              type={showPassword ? 'text' : 'password'}
-              className="input-futuristic"
-              placeholder="Введите пароль для проверки..."
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              required
-            />
-            <button
-              type="button"
-              className="toggle-password-btn"
-              onClick={() => setShowPassword(!showPassword)}
-            >
-              {showPassword ? <FaEyeSlash /> : <FaEye />}
-            </button>
-          </div>
+          <SecretInput
+            placeholder="Введите пароль для проверки..."
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            autoComplete="new-password"
+            required
+          />
           <button type="submit" className="btn-primary" disabled={loading}>
             {loading ? <div className="spinner small"></div> : <><FaKey /> Проверить</>}
           </button>

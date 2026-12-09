@@ -1,6 +1,7 @@
 import re
 
 from fastapi import APIRouter, HTTPException
+from pydantic import BaseModel
 
 from core.leakcheck import LeakCheckError, fetch_breaches, risk_level
 
@@ -14,9 +15,14 @@ def validate_email(email: str) -> bool:
     return EMAIL_RE.match(email) is not None
 
 
-@router.get("/email/{email}")
-async def check_email(email: str):
-    email = email.strip()
+class EmailCheckRequest(BaseModel):
+    email: str
+
+
+@router.post("/email")
+async def check_email(data: EmailCheckRequest):
+    """Email передаётся в теле запроса, а не в URL, — чтобы он не попадал в логи хостинга."""
+    email = data.email.strip()
     if not validate_email(email):
         raise HTTPException(
             status_code=400,

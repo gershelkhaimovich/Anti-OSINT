@@ -18,7 +18,7 @@ def test_root_and_health(client):
 
 
 def test_app_starts_without_database(client):
-    response = client.get("/identities/")
+    response = client.get("/identities/", headers={"X-Owner-Token": "t" * 40})
     assert response.status_code == 503
     assert "DATABASE_URL" in response.json()["detail"]
 
@@ -40,12 +40,12 @@ def test_vercel_entrypoint_strips_api_prefix():
 # --- email ---
 
 def test_email_invalid_format(client):
-    assert client.get("/check/email/not-an-email").status_code == 400
+    assert client.post("/check/email", json={"email": "not-an-email"}).status_code == 400
 
 
 def test_email_without_api_key(client, monkeypatch):
     monkeypatch.delenv("LEAKCHECK_API_KEY", raising=False)
-    response = client.get("/check/email/user@example.com")
+    response = client.post("/check/email", json={"email": "user@example.com"})
     assert response.status_code == 503
 
 
@@ -54,7 +54,7 @@ def test_email_breaches(client, monkeypatch):
         return [{"name": "A"}, {"name": "B"}, {"name": "C"}]
 
     monkeypatch.setattr(email_check, "fetch_breaches", fake_fetch)
-    data = client.get("/check/email/user+tag@example.com").json()
+    data = client.post("/check/email", json={"email": "user+tag@example.com"}).json()
     assert data["count"] == 3
     assert data["risk"] == "высокий"
 
@@ -215,7 +215,7 @@ def test_simple_report(client, monkeypatch):
         return []
 
     monkeypatch.setattr(pdf_report, "fetch_breaches", fake_fetch)
-    response = client.get("/report/generate", params={"email": "a@b.com"})
+    response = client.post("/report/generate", json={"email": "a@b.com"})
     assert response.status_code == 200
     assert response.content.startswith(b"%PDF")
 
@@ -223,3 +223,24 @@ def test_simple_report(client, monkeypatch):
 def test_generate_identity(client):
     data = client.get("/generate/identity").json()
     assert {"name", "email", "phone", "birthdate", "address", "username", "password"} <= set(data)
+
+
+# --- приватность ---
+
+def test_identities_require_owner_token(client):
+    assert client.get("/identities/").status_code == 400
+    assert client.get("/identities/", headers={"X-Owner-Token": "short"}).status_code == 400
+
+
+def test_owner_token_is_hashed():
+    from routers.identity_manager import _owner_hash
+    token = "a" * 40
+    assert _owner_hash(token) != token
+    assert len(_owner_hash(token)) == 64
+    assert _owner_hash(token) == _owner_hash(token)
+    assert _owner_hash(token) != _owner_hash("b" * 40)
+
+
+def test_email_not_accepted_in_url(client):
+    """Email не должен попадать в URL (а значит, и в логи хостинга)."""
+    assert client.get("/check/email/user@example.com").status_code in (404, 405)

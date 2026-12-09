@@ -2,7 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { FaDatabase, FaPlus, FaEdit, FaTrash, FaCopy, FaCheck, FaExclamationTriangle, FaUser, FaSave } from 'react-icons/fa';
 import axios from 'axios';
-import API_URL, { getErrorMessage } from '../config';
+import SecretInput from '../components/SecretInput';
+import API_URL, { getErrorMessage, ownerHeaders } from '../config';
 import './Identities.css';
 
 const Identities = () => {
@@ -29,9 +30,8 @@ const Identities = () => {
 
   const fetchIdentities = async () => {
     try {
-      const response = await axios.get(`${API_URL}/identities/`);
-      console.log('Загружены личности:', response.data);
-      setIdentities(response.data);
+      const response = await axios.get(`${API_URL}/identities/`, { headers: ownerHeaders() });
+            setIdentities(response.data);
     } catch (err) {
       console.error('Ошибка загрузки:', err);
       setError(await getErrorMessage(err, 'Ошибка при загрузке личностей'));
@@ -54,9 +54,9 @@ const Identities = () => {
 
     try {
       if (editingId) {
-        await axios.put(`${API_URL}/identities/${editingId}`, payload);
+        await axios.put(`${API_URL}/identities/${editingId}`, payload, { headers: ownerHeaders() });
       } else {
-        const resp = await axios.post(`${API_URL}/identities/`, payload);
+        const resp = await axios.post(`${API_URL}/identities/`, payload, { headers: ownerHeaders() });
         console.log('Ответ сервера:', resp.data);
       }
       await fetchIdentities();
@@ -86,7 +86,7 @@ const Identities = () => {
     if (!window.confirm('Удалить эту личность?')) return;
     
     try {
-      await axios.delete(`${API_URL}/identities/${id}`);
+      await axios.delete(`${API_URL}/identities/${id}`, { headers: ownerHeaders() });
       fetchIdentities();
     } catch (err) {
       setError(await getErrorMessage(err, 'Ошибка при удалении'));
@@ -246,9 +246,7 @@ const Identities = () => {
                   
                   <div className="form-group">
                     <label>Username</label>
-                    <input
-                      type="text"
-                      className="input-futuristic"
+                    <SecretInput
                       value={formData.username}
                       onChange={(e) => setFormData({...formData, username: e.target.value})}
                     />
@@ -256,11 +254,10 @@ const Identities = () => {
                   
                   <div className="form-group">
                     <label>Пароль</label>
-                    <input
-                      type="text"
-                      className="input-futuristic"
+                    <SecretInput
                       value={formData.password}
                       onChange={(e) => setFormData({...formData, password: e.target.value})}
+                      autoComplete="new-password"
                     />
                   </div>
                 </div>

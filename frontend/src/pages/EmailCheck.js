@@ -21,7 +21,7 @@ const EmailCheck = () => {
     setResult(null);
 
     try {
-      const response = await axios.get(`${API_URL}/check/email/${encodeURIComponent(email)}`);
+      const response = await axios.post(`${API_URL}/check/email`, { email });
       setResult(response.data);
     } catch (err) {
       setError(await getErrorMessage(err, 'Ошибка при проверке email. Попробуйте позже.'));

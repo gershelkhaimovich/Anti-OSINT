@@ -166,9 +166,13 @@ GENERAL_RECOMMENDATIONS = [
 
 # ===================== ПРОСТОЙ ОТЧЁТ ПО EMAIL =====================
 
-@router.get("/generate")
-async def generate_report(email: str):
-    email = email.strip()
+class EmailReportRequest(BaseModel):
+    email: str
+
+
+@router.post("/generate")
+async def generate_report(data: EmailReportRequest):
+    email = data.email.strip()
     if not validate_email(email):
         raise HTTPException(status_code=400, detail="Некорректный формат email")
     try:
