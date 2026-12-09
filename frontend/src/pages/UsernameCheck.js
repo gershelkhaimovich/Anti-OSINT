@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { FaSearch, FaCheck, FaTimes, FaExclamationTriangle, FaExternalLinkAlt, FaUser, FaPhone, FaUserSecret, FaInfoCircle } from 'react-icons/fa';
+import { FaSearch, FaCheck, FaTimes, FaExclamationTriangle, FaExternalLinkAlt, FaUser, FaPhone, FaUserSecret, FaInfoCircle, FaQuestion } from 'react-icons/fa';
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip, Legend } from 'recharts';
 import axios from 'axios';
 import SecretInput from '../components/SecretInput';
@@ -37,14 +37,15 @@ const UsernameCheck = () => {
     switch (filter) {
       case 'found': return result.found || [];
       case 'not_found': return result.not_found || [];
-      default: return [...(result.found || []), ...(result.not_found || [])];
+      case 'errors': return result.errors || [];
+      default: return [...(result.found || []), ...(result.not_found || []), ...(result.errors || [])];
     }
   };
 
   const pieData = result ? [
     { name: 'Найдено', value: result.found_count, color: '#00ff88' },
     { name: 'Не найдено', value: result.not_found_count, color: '#00f0ff' },
-    { name: 'Ошибки', value: result.error_count, color: '#ff006e' },
+    { name: 'Не удалось проверить', value: result.error_count, color: '#ffbe0b' },
   ].filter(item => item.value > 0) : [];
 
   return (
@@ -116,7 +117,7 @@ const UsernameCheck = () => {
                 <div className="card-icon"><FaExclamationTriangle /></div>
                 <div className="card-info">
                   <h3>{result.error_count}</h3>
-                  <p>Ошибки</p>
+                  <p>Не удалось проверить</p>
                 </div>
               </motion.div>
             </div>
@@ -162,6 +163,9 @@ const UsernameCheck = () => {
               <button className={`filter-tab ${filter === 'not_found' ? 'active' : ''}`} onClick={() => setFilter('not_found')}>
                 Не найдено ({result.not_found_count})
               </button>
+              <button className={`filter-tab ${filter === 'errors' ? 'active' : ''}`} onClick={() => setFilter('errors')}>
+                Не удалось проверить ({result.error_count})
+              </button>
             </div>
 
             {/* Sites List */}
@@ -171,13 +175,15 @@ const UsernameCheck = () => {
                 {getFilteredSites().map((site, index) => (
                   <motion.div
                     key={index}
-                    className={`site-item ${site.exists ? 'found' : 'not-found'}`}
+                    className={`site-item ${site.exists ? 'found' : site.error ? 'unknown' : 'not-found'}`}
                     initial={{ opacity: 0, x: -20 }}
                     animate={{ opacity: 1, x: 0 }}
                     transition={{ delay: index * 0.02 }}
                   >
                     <div className="site-status">
-                      {site.exists ? <FaCheck className="status-icon" /> : <FaTimes className="status-icon" />}
+                      {site.exists ? <FaCheck className="status-icon" />
+                        : site.error ? <FaQuestion className="status-icon" />
+                        : <FaTimes className="status-icon" />}
                     </div>
                     <div className="site-info">
                       <h4>{site.site}</h4>

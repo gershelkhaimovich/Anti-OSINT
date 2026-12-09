@@ -244,3 +244,72 @@ def test_owner_token_is_hashed():
 def test_email_not_accepted_in_url(client):
     """Email не должен попадать в URL (а значит, и в логи хостинга)."""
     assert client.get("/check/email/user@example.com").status_code in (404, 405)
+
+
+# --- точность поиска по никнейму ---
+
+import asyncio
+import httpx
+from routers.username_check import UNVERIFIABLE, _site, check_site
+
+
+def _run_site(site, username, handler):
+    async def go():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as session:
+            return await check_site(session, username, site)
+    return asyncio.run(go())
+
+
+def test_site_that_says_yes_to_everything_is_unverifiable():
+    site = _site("SPA", "https://spa.example/{}", "Not found")
+    result = _run_site(site, "realuser", lambda request: httpx.Response(200, text="<title>SPA</title>"))
+    assert result["exists"] is False
+    assert result["error"] == UNVERIFIABLE
+
+
+def test_site_that_distinguishes_users_is_trusted():
+    site = _site("Good", "https://good.example/{}", "Not found", osint=True)
+
+    def handler(request):
+        if request.url.path == "/realuser":
+            return httpx.Response(200, text='<meta property="og:title" content="Real User">')
+        return httpx.Response(404)
+
+    result = _run_site(site, "realuser", handler)
+    assert result["exists"] is True and result["error"] is None
+    assert result["personal_info"]["name"] == "Real User"
+
+
+def test_not_found_indicator_on_200_page():
+    site = _site("Ind", "https://ind.example/{}", "Пользователь не найден")
+    result = _run_site(site, "ghost", lambda request: httpx.Response(200, text="Пользователь не найден"))
+    assert result["exists"] is False and result["error"] is None
+
+
+def test_bluesky_uses_public_api():
+    site = next(s for s in __import__("routers.username_check", fromlist=["SITES"]).SITES if s["name"] == "Bluesky")
+
+    def handler(request):
+        assert request.url.host == "public.api.bsky.app"
+        if request.url.params["actor"] == "realuser.bsky.social":
+            return httpx.Response(200, json={"did": "did:plc:abc", "handle": "realuser.bsky.social"})
+        return httpx.Response(400, json={"error": "InvalidRequest", "message": "Profile not found"})
+
+    result = _run_site(site, "realuser", handler)
+    assert result["exists"] is True
+    assert result["url"] == "https://bsky.app/profile/realuser.bsky.social"
+    assert _run_site(site, "ghost", handler)["exists"] is False
+
+
+def test_telegram_boilerplate_bio_is_dropped():
+    html = ('<meta property="og:title" content="Big Boss">'
+            '<meta property="og:description" content="You can contact @Big_Boss right away.">')
+    info = extract_personal_info(html)
+    assert info.get("name") == "Big Boss"
+    assert "bio" not in info
+
+
+def test_telegram_nonexistent_page_is_not_found():
+    site = next(s for s in __import__("routers.username_check", fromlist=["SITES"]).SITES if s["name"] == "Telegram")
+    page = '<meta property="og:title" content="Telegram: Contact @ghost">'
+    assert _run_site(site, "ghost", lambda request: httpx.Response(200, text=page))["exists"] is False

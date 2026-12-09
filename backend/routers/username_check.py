@@ -1,4 +1,6 @@
 import asyncio
+import secrets
+import string
 import html as html_lib
 import re
 from typing import Optional
@@ -22,13 +24,21 @@ def validate_username(username: str) -> bool:
     return USERNAME_RE.match(username) is not None
 
 
-def _site(name, url, *indicators, osint=False, api_check=False):
+def _site(name, url, *indicators, osint=False, api_check=False, check_url=None, api_key="id"):
+    """Описание сайта для проверки.
+
+    url — профиль, который увидит пользователь; check_url — адрес, который реально
+    запрашиваем (например, публичный API), если он отличается от url.
+    api_key — поле, наличие которого в JSON-ответе API означает «аккаунт есть».
+    """
     return {
         "name": name,
         "url": url,
+        "check_url": check_url,
         "not_found_indicators": list(indicators),
         "osint": osint,
         "api_check": api_check,
+        "api_key": api_key,
     }
 
 
@@ -49,11 +59,14 @@ SITES = [
     _site("itch.io", "https://{}.itch.io/", "This page doesn't exist"),
     # Соцсети и мессенджеры
     _site("VK", "https://vk.com/{}", "404 Not Found", "Данная страница не найдена", osint=True),
-    _site("Telegram", "https://t.me/{}", 'you can contact <a class="tgme_username_link"', "No one is using this username yet", osint=True),
+    _site("Telegram", "https://t.me/{}", 'you can contact <a class="tgme_username_link"', "No one is using this username yet",
+          # у несуществующего ника og:title — «Telegram: Contact @ник», у существующего — имя пользователя
+          'property="og:title" content="Telegram: Contact @', osint=True),
     _site("Twitter/X", "https://twitter.com/{}", "This account doesn't exist", "Page not found", osint=True),
     _site("Instagram", "https://www.instagram.com/{}/", "Sorry, this page isn't available", "Page Not Found", osint=True),
     _site("Threads", "https://www.threads.net/@{}", "Sorry, this page isn't available", osint=True),
-    _site("Bluesky", "https://bsky.app/profile/{}.bsky.social", "Profile not found", osint=True),
+    _site("Bluesky", "https://bsky.app/profile/{}.bsky.social", api_check=True, api_key="did",
+          check_url="https://public.api.bsky.app/xrpc/app.bsky.actor.getProfile?actor={}.bsky.social"),
     _site("Mastodon", "https://mastodon.social/@{}", "The page you are looking for isn't here", osint=True),
     _site("Reddit", "https://www.reddit.com/user/{}", "Sorry, nobody on Reddit goes by that name", osint=True),
     _site("TikTok", "https://www.tiktok.com/@{}", "Couldn't find this account", "This account doesn't exist", osint=True),
@@ -69,7 +82,8 @@ SITES = [
     _site("SoundCloud", "https://soundcloud.com/{}", "We can't find that user", "Sounds like someone got dropped into an unfamiliar place", osint=True),
     _site("Spotify", "https://open.spotify.com/user/{}", "Page not found", "This page doesn't exist"),
     _site("Last.fm", "https://www.last.fm/user/{}", "Page Not Found", "This user doesn't exist"),
-    _site("Steam", "https://steamcommunity.com/id/{}", "The specified profile could not be found", "The specified profile is private or does not exist", osint=True),
+    _site("Steam", "https://steamcommunity.com/id/{}", "The specified profile could not be found", "The specified profile is private or does not exist",
+          "Steam Community :: Error", "Сообщество Steam :: Ошибка", osint=True),
     # Дизайн и фото
     _site("Dribbble", "https://dribbble.com/{}", "Whoops, that page is gone", "The page you requested doesn't exist", osint=True),
     _site("Behance", "https://www.behance.net/{}", "Oops! We can't find that page", "This profile is not available", osint=True),
@@ -98,6 +112,13 @@ _GENERIC_TITLES = {
     "instagram", "tiktok", "redirect", "x", "twitter", "telegram", "vk", "вконтакте",
     "login", "log in", "sign in", "войти", "reddit", "youtube", "medium", "pinterest",
 }
+
+# Шаблонные описания, которые сайты подставляют на любую страницу профиля
+_GENERIC_BIO_RE = re.compile(
+    r"you can contact @\S+ right away|if you have telegram|"
+    r"войдите|log in|sign up|join .* today",
+    re.IGNORECASE,
+)
 
 _PHONE_RE = re.compile(r"(?<![\d\w])\+\d{1,3}[\s\-(]*\d{2,4}[\s\-)]*\d{3}[\s\-]*\d{2}[\s\-]*\d{2,4}(?!\d)")
 
@@ -137,6 +158,8 @@ def extract_personal_info(html: str) -> dict:
             info["name"] = name[:120]
 
     bio = _meta(html, "og:description") or _meta(html, "description")
+    if bio and _GENERIC_BIO_RE.search(bio):
+        bio = None
     if bio and len(bio) > 5:
         info["bio"] = bio[:200]
 
@@ -153,32 +176,65 @@ def extract_personal_info(html: str) -> dict:
     return info
 
 
+UNVERIFIABLE = "Сайт отвечает «аккаунт есть» на любой ник — проверить нельзя"
+
+
+def _control_username() -> str:
+    """Случайный заведомо несуществующий ник: только строчные буквы и цифры,
+    чтобы подходить и для адресов вида {ник}.tumblr.com."""
+    alphabet = string.ascii_lowercase + string.digits
+    return "zq" + "".join(secrets.choice(alphabet) for _ in range(14))
+
+
+def _looks_existing(response: httpx.Response, site: dict) -> bool:
+    """По ответу сайта решает, похоже ли, что профиль существует."""
+    if site.get("api_check"):
+        if response.status_code != 200:
+            return False
+        data = response.json()
+        return isinstance(data, dict) and site.get("api_key", "id") in data
+    if response.status_code >= 400:
+        return False
+    lowered = response.text.lower()
+    return not any(ind.lower() in lowered for ind in site["not_found_indicators"])
+
+
+async def _fetch(session: httpx.AsyncClient, site: dict, username: str) -> httpx.Response:
+    url = (site.get("check_url") or site["url"]).format(username)
+    return await session.get(url, follow_redirects=True, timeout=REQUEST_TIMEOUT)
+
+
 async def check_site(session: httpx.AsyncClient, username: str, site: dict, with_osint: bool = True) -> dict:
-    """Проверяет наличие аккаунта на одном сайте."""
+    """Проверяет наличие аккаунта на одном сайте.
+
+    Если сайт ответил «аккаунт есть», делается контрольный запрос со случайным
+    несуществующим ником. Если и на него сайт отвечает «есть», значит, он не
+    отличает существующие профили от несуществующих (SPA, редирект на главную и т.п.),
+    и результат помечается как «не удалось проверить», а не как ложное «найдено».
+    """
     url = site["url"].format(username)
     result = {"site": site["name"], "url": url, "exists": False, "status_code": None, "error": None}
 
     try:
-        response = await session.get(url, follow_redirects=True, timeout=REQUEST_TIMEOUT)
+        response = await _fetch(session, site, username)
         result["status_code"] = response.status_code
 
-        if site.get("api_check"):
-            if response.status_code == 200:
-                data = response.json()
-                result["exists"] = isinstance(data, dict) and "id" in data
-        elif response.status_code in (401, 403, 429):
+        if response.status_code in (401, 403, 429):
             result["error"] = "Сайт ограничил автоматические запросы"
         elif response.status_code >= 500:
             result["error"] = f"Ошибка сервера: {response.status_code}"
-        elif response.status_code < 400:
-            page_text = response.text
-            lowered = page_text.lower()
-            result["exists"] = not any(ind.lower() in lowered for ind in site["not_found_indicators"])
-
-            if result["exists"] and with_osint and site.get("osint"):
-                personal_info = extract_personal_info(page_text)
-                if personal_info:
-                    result["personal_info"] = personal_info
+        elif _looks_existing(response, site):
+            control = await _fetch(session, site, _control_username())
+            if control.status_code in (401, 403, 429):
+                result["error"] = "Сайт ограничил автоматические запросы"
+            elif _looks_existing(control, site):
+                result["error"] = UNVERIFIABLE
+            else:
+                result["exists"] = True
+                if with_osint and site.get("osint") and not site.get("api_check"):
+                    personal_info = extract_personal_info(response.text)
+                    if personal_info:
+                        result["personal_info"] = personal_info
     except httpx.TimeoutException:
         result["error"] = "Таймаут"
     except (httpx.HTTPError, ValueError) as e:
