@@ -49,12 +49,12 @@
 }
 
 .summary-card.errors {
-  border-color: rgba(255, 0, 110, 0.3);
+  border-color: rgba(255, 190, 11, 0.3);
 }
 
 .summary-card.errors .card-icon {
-  color: var(--danger);
-  background: rgba(255, 0, 110, 0.1);
+  color: var(--warning);
+  background: rgba(255, 190, 11, 0.1);
 }
 
 .card-icon {
@@ -164,6 +164,15 @@
 .site-item.found .site-status {
   background: rgba(0, 255, 136, 0.1);
   color: var(--success);
+}
+
+.site-item.unknown {
+  border-left: 3px solid var(--warning);
+}
+
+.site-item.unknown .site-status {
+  background: rgba(255, 190, 11, 0.1);
+  color: var(--warning);
 }
 
 .site-item.not-found .site-status {
