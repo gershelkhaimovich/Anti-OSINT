@@ -125,11 +125,13 @@ const ExifCleaner = () => {
             </div>
             <div className="file-actions">
               <button className="btn-primary" onClick={analyzeImage} disabled={loading}>
-                {loading ? <div className="spinner small"></div> : <><FaInfoCircle /> Анализировать</>}
+                <FaInfoCircle /> Анализировать
+                {loading && <div className="spinner small-left"></div>}
               </button>
               {analyzeResult && (
                 <button className="btn-secondary" onClick={cleanImage} disabled={cleaning}>
-                  {cleaning ? <div className="spinner small"></div> : <><FaBroom /> Очистить EXIF</>}
+                  <FaBroom /> Очистить EXIF
+                  { cleaning && <div className="spinner small-left"></div> }
                 </button>
               )}
               <button className="btn-reset" onClick={resetAll}>
@@ -258,10 +260,10 @@ const ExifCleaner = () => {
 
 const getRiskColor = (risk) => {
   switch (risk?.toLowerCase()) {
-    case 'высокий': return '#ff006e';
-    case 'средний': return '#ffbe0b';
-    case 'низкий': return '#00ff88';
-    default: return '#8888aa';
+    case 'высокий': return '#D7263D';
+    case 'средний': return '#C77D02';
+    case 'низкий': return '#3BA55C';
+    default: return '#5B6B55';
   }
 };
 

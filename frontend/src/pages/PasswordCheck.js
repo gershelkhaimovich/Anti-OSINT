@@ -33,23 +33,23 @@ const PasswordCheck = () => {
 
   const getStrengthColor = (strength) => {
     switch (strength?.toLowerCase()) {
-      case 'отличный': return '#00ff88';
-      case 'хороший': return '#00f0ff';
-      case 'средний': return '#ffbe0b';
-      case 'слабый': return '#ff6b6b';
-      case 'очень слабый': return '#ff006e';
-      default: return '#8888aa';
+      case 'отличный': return '#3BA55C';
+      case 'хороший': return '#2F8F3A';
+      case 'средний': return '#C77D02';
+      case 'слабый': return '#E8644F';
+      case 'очень слабый': return '#D7263D';
+      default: return '#5B6B55';
     }
   };
 
   const getRiskColor = (risk) => {
     switch (risk?.toLowerCase()) {
-      case 'безопасный': return '#00ff88';
-      case 'низкий': return '#00f0ff';
-      case 'средний': return '#ffbe0b';
-      case 'высокий': return '#ff6b6b';
-      case 'критический': return '#ff006e';
-      default: return '#8888aa';
+      case 'безопасный': return '#3BA55C';
+      case 'низкий': return '#2F8F3A';
+      case 'средний': return '#C77D02';
+      case 'высокий': return '#E8644F';
+      case 'критический': return '#D7263D';
+      default: return '#5B6B55';
     }
   };
 
@@ -136,9 +136,9 @@ const PasswordCheck = () => {
               <h3>Анализ пароля</h3>
               <ResponsiveContainer width="100%" height={300}>
                 <RadarChart data={radarData}>
-                  <PolarGrid stroke="rgba(255,255,255,0.1)" />
-                  <PolarAngleAxis dataKey="subject" stroke="#8888aa" />
-                  <Radar name="Параметры" dataKey="A" stroke="#00f0ff" fill="rgba(0, 240, 255, 0.2)" />
+                  <PolarGrid stroke="rgba(30, 50, 3, 0.1)" />
+                  <PolarAngleAxis dataKey="subject" stroke="#5B6B55" />
+                  <Radar name="Параметры" dataKey="A" stroke="#2F8F3A" fill="rgba(47, 143, 58, 0.2)" />
                 </RadarChart>
               </ResponsiveContainer>
             </div>
@@ -170,7 +170,7 @@ const PasswordCheck = () => {
 
             {/* HIBP Result */}
             <div className="hibp-section">
-              <h3><FaKey className="detail-icon" /> Have I Been Pwned</h3>
+              <h3><FaKey className="detail-icon success" /> Have I Been Pwned</h3>
               <div className="hibp-result">
                 <div className="hibp-status" style={{ color: getRiskColor(result.hibp.risk_level) }}>
                   {result.hibp.found ? <FaTimes className="hibp-icon" /> : <FaCheck className="hibp-icon success" />}

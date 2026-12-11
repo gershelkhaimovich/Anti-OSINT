@@ -80,7 +80,7 @@
 }
 
 .close-btn:hover {
-  background: rgba(255, 0, 110, 0.1);
+  background: rgba(215, 38, 61, 0.1);
 }
 
 .identity-form .form-grid {
@@ -168,7 +168,7 @@
   align-items: center;
   justify-content: space-between;
   padding: 20px;
-  background: rgba(0, 240, 255, 0.03);
+  background: rgba(47, 143, 58, 0.03);
   border-bottom: 1px solid var(--border);
 }
 
@@ -199,7 +199,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  background: rgba(0, 240, 255, 0.1);
+  background: rgba(47, 143, 58, 0.1);
   border: 1px solid var(--border);
   border-radius: 8px;
   color: var(--primary);
@@ -208,18 +208,18 @@
 }
 
 .icon-btn:hover {
-  background: rgba(0, 240, 255, 0.2);
+  background: rgba(47, 143, 58, 0.2);
   transform: scale(1.1);
 }
 
 .icon-btn.danger {
-  background: rgba(255, 0, 110, 0.1);
-  border-color: rgba(255, 0, 110, 0.3);
+  background: rgba(215, 38, 61, 0.1);
+  border-color: rgba(215, 38, 61, 0.3);
   color: var(--danger);
 }
 
 .icon-btn.danger:hover {
-  background: rgba(255, 0, 110, 0.2);
+  background: rgba(215, 38, 61, 0.2);
 }
 
 .card-body {
@@ -231,7 +231,7 @@
   align-items: center;
   gap: 12px;
   padding: 12px 0;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.03);
+  border-bottom: 1px solid rgba(30, 50, 3, 0.03);
 }
 
 .info-row:last-child {
@@ -248,7 +248,7 @@
 
 .info-value {
   flex: 1;
-  font-family: 'Share Tech Mono', monospace;
+  font-family: 'JetBrains Mono', monospace;
   font-size: 13px;
   color: var(--text-primary);
   word-break: break-all;
@@ -260,7 +260,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  background: rgba(0, 240, 255, 0.1);
+  background: rgba(47, 143, 58, 0.1);
   border: none;
   border-radius: 6px;
   color: var(--primary);
@@ -270,7 +270,7 @@
 }
 
 .copy-small:hover {
-  background: rgba(0, 240, 255, 0.2);
+  background: rgba(47, 143, 58, 0.2);
 }
 
 .copy-small svg {

@@ -43,9 +43,9 @@ const UsernameCheck = () => {
   };
 
   const pieData = result ? [
-    { name: 'Найдено', value: result.found_count, color: '#00ff88' },
-    { name: 'Не найдено', value: result.not_found_count, color: '#00f0ff' },
-    { name: 'Не удалось проверить', value: result.error_count, color: '#ffbe0b' },
+    { name: 'Найдено', value: result.found_count, color: '#cf1010' },
+    { name: 'Не найдено', value: result.not_found_count, color: '#2F8F3A' },
+    { name: 'Не удалось проверить', value: result.error_count, color: '#C77D02' },
   ].filter(item => item.value > 0) : [];
 
   return (
@@ -142,7 +142,7 @@ const UsernameCheck = () => {
                   </Pie>
                   <Tooltip 
                     contentStyle={{ 
-                      background: 'rgba(15, 15, 25, 0.95)', 
+                      background: 'rgba(255, 255, 255, 0.95)', 
                       border: '1px solid var(--border)',
                       borderRadius: '8px'
                     }}
@@ -198,7 +198,7 @@ const UsernameCheck = () => {
                           <div className="personal-info-grid">
                             {site.personal_info.name && (
                               <div className="info-item">
-                                <FaUser className="info-icon" />
+                                <FaUser className="info-icon danger" />
                                 <div>
                                   <span className="info-label">Имя:</span>
                                   <span className="info-value">{site.personal_info.name}</span>
@@ -207,7 +207,7 @@ const UsernameCheck = () => {
                             )}
                             {site.personal_info.phone && (
                               <div className="info-item phone-highlight">
-                                <FaPhone className="info-icon" />
+                                <FaPhone className="info-icon danger" />
                                 <div>
                                   <span className="info-label">Телефон:</span>
                                   <span className="info-value">{site.personal_info.phone}</span>
@@ -216,7 +216,7 @@ const UsernameCheck = () => {
                             )}
                             {site.personal_info.bio && (
                               <div className="info-item">
-                                <FaInfoCircle className="info-icon" />
+                                <FaInfoCircle className="info-icon danger" />
                                 <div>
                                   <span className="info-label">Bio:</span>
                                   <span className="info-value">{site.personal_info.bio}</span>

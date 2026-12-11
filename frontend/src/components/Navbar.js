@@ -2,7 +2,6 @@ import React, { useState, useEffect } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
-  FaShieldAlt, 
   FaSearch, 
   FaUserSecret, 
   FaKey, 
@@ -14,6 +13,7 @@ import {
   FaHome,
   FaRobot
 } from 'react-icons/fa';
+import Logo from './Logo';
 import './Navbar.css';
 
 const Navbar = () => {
@@ -57,10 +57,8 @@ const Navbar = () => {
             whileHover={{ scale: 1.05 }}
             whileTap={{ scale: 0.95 }}
           >
-            <FaShieldAlt className="logo-icon" />
-            <span className="logo-text">
-              <span className="glitch" data-text="ANTI-OSINT">ANTI-OSINT</span>
-            </span>
+            <Logo size={36} />
+            <span className="logo-text">Anti-OSINT</span>
           </motion.div>
         </Link>
 

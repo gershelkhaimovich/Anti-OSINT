@@ -95,11 +95,11 @@ const PrivacyScore = () => {
   };
 
   const getScoreColor = (score) => {
-    if (score >= 80) return '#00ff88';
-    if (score >= 60) return '#00f0ff';
-    if (score >= 40) return '#ffbe0b';
-    if (score >= 20) return '#ff6b6b';
-    return '#ff006e';
+    if (score >= 80) return '#3BA55C';
+    if (score >= 60) return '#2F8F3A';
+    if (score >= 40) return '#C77D02';
+    if (score >= 20) return '#E8644F';
+    return '#D7263D';
   };
 
   const getScoreLabel = (score) => {
@@ -245,9 +245,9 @@ const PrivacyScore = () => {
               <h3><FaShieldAlt /> Анализ компонентов</h3>
               <ResponsiveContainer width="100%" height={300}>
                 <RadarChart data={radarData}>
-                  <PolarGrid stroke="rgba(255,255,255,0.1)" />
-                  <PolarAngleAxis dataKey="subject" stroke="#8888aa" />
-                  <Radar name="Приватность" dataKey="A" stroke="#00f0ff" fill="rgba(0, 240, 255, 0.2)" />
+                  <PolarGrid stroke="rgba(30, 50, 3, 0.1)" />
+                  <PolarAngleAxis dataKey="subject" stroke="#5B6B55" />
+                  <Radar name="Приватность" dataKey="A" stroke="#2F8F3A" fill="rgba(47, 143, 58, 0.2)" />
                 </RadarChart>
               </ResponsiveContainer>
             </div>
@@ -258,19 +258,19 @@ const PrivacyScore = () => {
                 <h3>Штрафы по категориям</h3>
                 <ResponsiveContainer width="100%" height={200}>
                   <BarChart data={penaltyData}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.05)" />
-                    <XAxis dataKey="name" stroke="#8888aa" />
-                    <YAxis stroke="#8888aa" />
+                    <CartesianGrid strokeDasharray="3 3" stroke="rgba(30, 50, 3, 0.05)" />
+                    <XAxis dataKey="name" stroke="#5B6B55" />
+                    <YAxis stroke="#5B6B55" />
                     <Tooltip 
                       contentStyle={{ 
-                        background: 'rgba(15, 15, 25, 0.95)', 
+                        background: 'rgba(255, 255, 255, 0.95)', 
                         border: '1px solid var(--border)',
                         borderRadius: '8px'
                       }} 
                     />
                     <Bar dataKey="penalty" radius={[8, 8, 0, 0]}>
                       {penaltyData.map((entry, index) => (
-                        <Cell key={`cell-${index}`} fill={entry.penalty > 30 ? '#ff006e' : entry.penalty > 10 ? '#ffbe0b' : '#00f0ff'} />
+                        <Cell key={`cell-${index}`} fill={entry.penalty > 30 ? '#D7263D' : entry.penalty > 10 ? '#C77D02' : '#2F8F3A'} />
                       ))}
                     </Bar>
                   </BarChart>

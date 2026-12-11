@@ -60,11 +60,8 @@ const FakeGenerator = () => {
         transition={{ delay: 0.3 }}
       >
         <button className="btn-primary btn-large" onClick={generateIdentity} disabled={loading}>
-          {loading ? (
-            <div className="spinner small"></div>
-          ) : (
-            <><FaRobot /> Сгенерировать личность</>
-          )}
+            <FaRobot /> Сгенерировать личность
+            { loading && <div className="spinner small-right" /> }
         </button>
       </motion.div>
 

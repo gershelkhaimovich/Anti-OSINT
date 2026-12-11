@@ -96,7 +96,7 @@
 }
 
 .score-value {
-  font-family: 'Orbitron', sans-serif;
+  font-family: 'Manrope', sans-serif;
   font-size: 64px;
   font-weight: 900;
   line-height: 1;
@@ -104,7 +104,7 @@
 }
 
 .score-label {
-  font-family: 'Orbitron', sans-serif;
+  font-family: 'Manrope', sans-serif;
   font-size: 16px;
   font-weight: 600;
   letter-spacing: 0.1em;
@@ -151,7 +151,7 @@
   align-items: flex-start;
   gap: 16px;
   padding: 16px;
-  background: rgba(0, 255, 136, 0.05);
+  background: rgba(59, 165, 92, 0.05);
   border-left: 3px solid var(--success);
   border-radius: 8px;
 }
@@ -189,8 +189,8 @@
 .pdf-download-section {
   text-align: center;
   padding: 24px;
-  background: rgba(0, 240, 255, 0.05);
-  border: 1px solid rgba(0, 240, 255, 0.2);
+  background: rgba(47, 143, 58, 0.05);
+  border: 1px solid rgba(47, 143, 58, 0.2);
   border-radius: 16px;
   margin-top: 24px;
 }
@@ -208,12 +208,12 @@
   border-radius: 12px;
   cursor: pointer;
   transition: all 0.3s ease;
-  box-shadow: 0 4px 15px rgba(0, 240, 255, 0.3);
+  box-shadow: 0 4px 15px rgba(47, 143, 58, 0.3);
 }
 
 .btn-pdf:hover:not(:disabled) {
   transform: translateY(-2px);
-  box-shadow: 0 6px 25px rgba(0, 240, 255, 0.5);
+  box-shadow: 0 6px 25px rgba(47, 143, 58, 0.5);
 }
 
 .btn-pdf:disabled {

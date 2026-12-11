@@ -21,49 +21,49 @@ const Homepage = () => {
       title: 'Email Breach Check',
       description: 'Проверьте, попал ли ваш email в известные утечки данных',
       path: '/email-check',
-      color: '#00f0ff'
+      color: '#2F8F3A'
     },
     {
       icon: <FaUserSecret />,
       title: 'Username OSINT',
       description: 'Узнайте, на каких платформах зарегистрирован никнейм',
       path: '/username-check',
-      color: '#7b2ff7'
+      color: '#6FBF4A'
     },
     {
       icon: <FaKey />,
       title: 'Password Check',
       description: 'Оцените надёжность пароля и проверьте его по базе утечек',
       path: '/password-check',
-      color: '#ff006e'
+      color: '#D7263D'
     },
     {
       icon: <FaImage />,
       title: 'EXIF Cleaner',
       description: 'Удалите метаданные из фотографий перед публикацией',
       path: '/exif-cleaner',
-      color: '#00ff88'
+      color: '#3BA55C'
     },
     {
       icon: <FaRobot />,
       title: 'Fake Generator',
       description: 'Генерация фейковых личностей для безопасной регистрации',
       path: '/fake-generator',
-      color: '#ffbe0b'
+      color: '#C77D02'
     },
     {
       icon: <FaDatabase />,
       title: 'Identity Manager',
       description: 'Управление альтернативными личностями в одном месте',
       path: '/identities',
-      color: '#00f0ff'
+      color: '#2F8F3A'
     },
     {
       icon: <FaChartLine />,
       title: 'Privacy Score',
       description: 'Комплексная оценка вашего уровня приватности',
       path: '/privacy-score',
-      color: '#7b2ff7'
+      color: '#6FBF4A'
     },
   ];
 
@@ -98,7 +98,7 @@ const Homepage = () => {
             initial={{ opacity: 0, scale: 0.9 }}
             animate={{ opacity: 1, scale: 1 }}
             transition={{ duration: 0.8, delay: 0.2 }}
-            className="hero-title glitch"
+            className="hero-title"
             data-text="ANTI-OSINT"
           >
             ANTI-OSINT
@@ -119,7 +119,6 @@ const Homepage = () => {
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.8, delay: 0.6 }}
-            className="hero-cta"
           >
             <Link to="/privacy-score" className="btn-primary btn-large">
               Начать защиту <FaArrowRight />
@@ -144,19 +143,10 @@ const Homepage = () => {
             </div>
             <div className="stat-divider"></div>
             <div className="stat-item">
-              <div className="stat-value">100%</div>
-              <div className="stat-label">Локальная обработка</div>
+              <div className="stat-value">0</div>
+              <div className="stat-label">Хранимых данных</div>
             </div>
           </motion.div>
-        </div>
-
-        {/* Animated decorative elements */}
-        <div className="hero-decoration">
-          <div className="deco-circle deco-1"></div>
-          <div className="deco-circle deco-2"></div>
-          <div className="deco-circle deco-3"></div>
-          <div className="deco-line deco-1"></div>
-          <div className="deco-line deco-2"></div>
         </div>
       </section>
 
@@ -179,14 +169,14 @@ const Homepage = () => {
           className="features-grid"
         >
           {features.map((feature, index) => (
-            <motion.div
-              key={index}
-              variants={itemVariants}
-              whileHover={{ y: -10, scale: 1.02 }}
-              className="feature-card"
-              style={{ '--card-color': feature.color }}
-            >
-              <Link to={feature.path} className="feature-link">
+            <Link to={feature.path} className="feature-link">
+              <motion.div
+                key={index}
+                variants={itemVariants}
+                whileHover={{ y: -10, scale: 1.02 }}
+                className="feature-card"
+                style={{ '--card-color': feature.color }}
+              >
                 <div className="feature-icon" style={{ color: feature.color }}>
                   {feature.icon}
                 </div>
@@ -195,8 +185,8 @@ const Homepage = () => {
                 <div className="feature-arrow">
                   <FaArrowRight />
                 </div>
-              </Link>
-            </motion.div>
+              </motion.div>
+            </Link>
           ))}
         </motion.div>
       </section>

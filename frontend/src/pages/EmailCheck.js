@@ -32,10 +32,10 @@ const EmailCheck = () => {
 
   const getRiskColor = (risk) => {
     switch (risk?.toLowerCase()) {
-      case 'низкий': return '#00ff88';
-      case 'средний': return '#ffbe0b';
-      case 'высокий': return '#ff006e';
-      default: return '#8888aa';
+      case 'низкий': return '#3BA55C';
+      case 'средний': return '#C77D02';
+      case 'высокий': return '#D7263D';
+      default: return '#5B6B55';
     }
   };
 
@@ -87,7 +87,8 @@ const EmailCheck = () => {
             required
           />
           <button type="submit" className="btn-primary" disabled={loading}>
-            {loading ? <div className="spinner small"></div> : <><FaSearch /> Проверить</>}
+            <FaSearch /> Проверить
+            {loading ?? <div className="spinner small-right"></div>}
           </button>
         </div>
       </motion.form>
@@ -136,12 +137,12 @@ const EmailCheck = () => {
                 <h3>Статистика утечек</h3>
                 <ResponsiveContainer width="100%" height={200}>
                   <BarChart data={chartData}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.05)" />
-                    <XAxis dataKey="name" stroke="#8888aa" />
-                    <YAxis stroke="#8888aa" />
+                    <CartesianGrid strokeDasharray="3 3" stroke="rgba(30, 50, 3, 0.05)" />
+                    <XAxis dataKey="name" stroke="#5B6B55" />
+                    <YAxis stroke="#5B6B55" />
                     <Tooltip 
                       contentStyle={{ 
-                        background: 'rgba(15, 15, 25, 0.95)', 
+                        background: 'rgba(255, 255, 255, 0.95)', 
                         border: '1px solid var(--border)',
                         borderRadius: '8px'
                       }} 
