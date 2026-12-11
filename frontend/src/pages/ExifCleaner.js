@@ -258,10 +258,10 @@ const ExifCleaner = () => {
 
 const getRiskColor = (risk) => {
   switch (risk?.toLowerCase()) {
-    case 'высокий': return '#ff006e';
-    case 'средний': return '#ffbe0b';
-    case 'низкий': return '#00ff88';
-    default: return '#8888aa';
+    case 'высокий': return '#D7263D';
+    case 'средний': return '#C77D02';
+    case 'низкий': return '#3BA55C';
+    default: return '#5B6B55';
   }
 };
 

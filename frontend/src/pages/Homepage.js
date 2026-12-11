@@ -21,49 +21,49 @@ const Homepage = () => {
       title: 'Email Breach Check',
       description: 'Проверьте, попал ли ваш email в известные утечки данных',
       path: '/email-check',
-      color: '#00f0ff'
+      color: '#2F8F3A'
     },
     {
       icon: <FaUserSecret />,
       title: 'Username OSINT',
       description: 'Узнайте, на каких платформах зарегистрирован никнейм',
       path: '/username-check',
-      color: '#7b2ff7'
+      color: '#6FBF4A'
     },
     {
       icon: <FaKey />,
       title: 'Password Check',
       description: 'Оцените надёжность пароля и проверьте его по базе утечек',
       path: '/password-check',
-      color: '#ff006e'
+      color: '#D7263D'
     },
     {
       icon: <FaImage />,
       title: 'EXIF Cleaner',
       description: 'Удалите метаданные из фотографий перед публикацией',
       path: '/exif-cleaner',
-      color: '#00ff88'
+      color: '#3BA55C'
     },
     {
       icon: <FaRobot />,
       title: 'Fake Generator',
       description: 'Генерация фейковых личностей для безопасной регистрации',
       path: '/fake-generator',
-      color: '#ffbe0b'
+      color: '#C77D02'
     },
     {
       icon: <FaDatabase />,
       title: 'Identity Manager',
       description: 'Управление альтернативными личностями в одном месте',
       path: '/identities',
-      color: '#00f0ff'
+      color: '#2F8F3A'
     },
     {
       icon: <FaChartLine />,
       title: 'Privacy Score',
       description: 'Комплексная оценка вашего уровня приватности',
       path: '/privacy-score',
-      color: '#7b2ff7'
+      color: '#6FBF4A'
     },
   ];
 
@@ -144,8 +144,8 @@ const Homepage = () => {
             </div>
             <div className="stat-divider"></div>
             <div className="stat-item">
-              <div className="stat-value">100%</div>
-              <div className="stat-label">Локальная обработка</div>
+              <div className="stat-value">0</div>
+              <div className="stat-label">Хранимых данных</div>
             </div>
           </motion.div>
         </div>

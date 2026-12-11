@@ -26,7 +26,7 @@
 .dropzone:hover,
 .dropzone.active {
   border-color: var(--primary);
-  background: rgba(0, 240, 255, 0.05);
+  background: rgba(47, 143, 58, 0.05);
   box-shadow: var(--glow-primary);
 }
 
@@ -34,7 +34,6 @@
   font-size: 64px;
   color: var(--primary);
   margin-bottom: 20px;
-  filter: drop-shadow(0 0 20px rgba(0, 240, 255, 0.3));
 }
 
 .dropzone-content h3 {
@@ -112,7 +111,7 @@
 }
 
 .btn-reset:hover {
-  background: rgba(255, 0, 110, 0.1);
+  background: rgba(215, 38, 61, 0.1);
 }
 
 .privacy-risks-section,
@@ -146,7 +145,7 @@
   align-items: center;
   gap: 16px;
   padding: 16px;
-  background: rgba(255, 0, 110, 0.05);
+  background: rgba(215, 38, 61, 0.05);
   border-left: 3px solid var(--danger);
   border-radius: 8px;
   color: var(--danger);
@@ -178,20 +177,18 @@
 }
 
 .exif-card.gps {
-  border-color: rgba(255, 0, 110, 0.3);
-  background: rgba(255, 0, 110, 0.05);
+  border-color: rgba(215, 38, 61, 0.3);
+  background: rgba(215, 38, 61, 0.05);
 }
 
 .exif-icon {
   font-size: 28px;
   color: var(--primary);
   margin-bottom: 12px;
-  filter: drop-shadow(0 0 10px rgba(0, 240, 255, 0.3));
 }
 
 .exif-card.gps .exif-icon {
   color: var(--danger);
-  filter: drop-shadow(0 0 10px rgba(255, 0, 110, 0.3));
 }
 
 .exif-card h4 {
@@ -204,7 +201,7 @@
   font-size: 13px;
   color: var(--text-secondary);
   margin-bottom: 4px;
-  font-family: 'Share Tech Mono', monospace;
+  font-family: 'JetBrains Mono', monospace;
 }
 
 .exif-value {
@@ -214,8 +211,8 @@
 .clean-cta {
   text-align: center;
   padding: 40px;
-  background: rgba(0, 255, 136, 0.05);
-  border: 1px solid rgba(0, 255, 136, 0.2);
+  background: rgba(59, 165, 92, 0.05);
+  border: 1px solid rgba(59, 165, 92, 0.2);
   border-radius: 16px;
 }
 

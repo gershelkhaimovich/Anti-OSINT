@@ -43,9 +43,9 @@ const UsernameCheck = () => {
   };
 
   const pieData = result ? [
-    { name: 'Найдено', value: result.found_count, color: '#00ff88' },
-    { name: 'Не найдено', value: result.not_found_count, color: '#00f0ff' },
-    { name: 'Не удалось проверить', value: result.error_count, color: '#ffbe0b' },
+    { name: 'Найдено', value: result.found_count, color: '#3BA55C' },
+    { name: 'Не найдено', value: result.not_found_count, color: '#2F8F3A' },
+    { name: 'Не удалось проверить', value: result.error_count, color: '#C77D02' },
   ].filter(item => item.value > 0) : [];
 
   return (
@@ -142,7 +142,7 @@ const UsernameCheck = () => {
                   </Pie>
                   <Tooltip 
                     contentStyle={{ 
-                      background: 'rgba(15, 15, 25, 0.95)', 
+                      background: 'rgba(255, 255, 255, 0.95)', 
                       border: '1px solid var(--border)',
                       borderRadius: '8px'
                     }}

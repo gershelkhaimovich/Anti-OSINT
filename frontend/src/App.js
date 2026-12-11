@@ -1,7 +1,6 @@
 import React from 'react';
 import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
 import Navbar from './components/Navbar';
-import MatrixBackground from './components/MatrixBackground';
 import Homepage from './pages/Homepage';
 import EmailCheck from './pages/EmailCheck';
 import UsernameCheck from './pages/UsernameCheck';
@@ -16,14 +15,6 @@ function App() {
   return (
     <Router>
       <div className="App">
-        <MatrixBackground />
-        <div className="bg-grid" />
-        <div className="bg-orbs">
-          <div className="bg-orb" />
-          <div className="bg-orb" />
-          <div className="bg-orb" />
-        </div>
-        <div className="scan-line" />
         
         <Navbar />
         
