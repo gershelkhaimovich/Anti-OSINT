@@ -170,7 +170,7 @@ const PasswordCheck = () => {
 
             {/* HIBP Result */}
             <div className="hibp-section">
-              <h3><FaKey className="detail-icon" /> Have I Been Pwned</h3>
+              <h3><FaKey className="detail-icon success" /> Have I Been Pwned</h3>
               <div className="hibp-result">
                 <div className="hibp-status" style={{ color: getRiskColor(result.hibp.risk_level) }}>
                   {result.hibp.found ? <FaTimes className="hibp-icon" /> : <FaCheck className="hibp-icon success" />}

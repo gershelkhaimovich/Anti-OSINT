@@ -9,7 +9,7 @@
 /* Палитра: белый фон, тёмно-зелёный текст, зелёные акценты */
 :root {
   --primary: #2F8F3A;
-  --primary-dark: #1E5E27;
+  --primary-dark: #236e2d;
   --secondary: #6FBF4A;
   --accent: #9DE67A;
   --forest: #1E3203;
@@ -26,6 +26,9 @@
   --glow-primary: 0 6px 20px rgba(30, 50, 3, 0.08);
   --glow-secondary: 0 6px 20px rgba(30, 50, 3, 0.08);
   --glow-accent: 0 6px 20px rgba(30, 50, 3, 0.08);
+  --secure-card-bg-ok: rgb(238, 255, 224);
+  --secure-card-bg-warning: rgb(255, 254, 224);
+  --secure-card-bg-danger: rgb(255, 229, 224);
 }
 
 body {
@@ -117,6 +120,7 @@ h1, h2, h3, h4, h5, h6 {
 }
 
 .btn-primary:hover {
+  color: #FFFFFF;
   background: var(--primary-dark);
   box-shadow: var(--glow-primary);
   transform: translateY(-2px);
@@ -207,11 +211,6 @@ h1, h2, h3, h4, h5, h6 {
   background: rgba(47, 143, 58, 0.15);
   color: var(--primary);
   border: 1px solid rgba(47, 143, 58, 0.3);
-}
-
-/* ====== GLITCH (отключён) ====== */
-.glitch {
-  position: relative;
 }
 
 /* ====== SCAN LINE ====== */

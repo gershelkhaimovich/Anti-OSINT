@@ -55,10 +55,28 @@
   flex: 1;
 }
 
-.spinner.small {
+:has(.spinner.small-right), :has(.spinner.small-left) {
+  position: relative;
+  overflow: visible;
+}
+
+.spinner.small, .spinner.small-left, .spinner.small-right {
   width: 20px;
   height: 20px;
   border-width: 2px;
+}
+
+.spinner.small-right, .spinner.small-left {
+  position: absolute;
+  top: calc(50% - 10px);
+}
+
+.spinner.small-right {
+  right: -30px;
+}
+
+.spinner.small-left {
+  left: -30px;
 }
 
 .error-message {
@@ -134,7 +152,7 @@
   align-items: center;
   gap: 16px;
   padding: 16px;
-  background: rgba(0, 0, 0, 0.2);
+  background: var(--secure-card-bg);
   border: 1px solid var(--border);
   border-radius: 12px;
   transition: all 0.3s ease;

@@ -98,7 +98,7 @@ const Homepage = () => {
             initial={{ opacity: 0, scale: 0.9 }}
             animate={{ opacity: 1, scale: 1 }}
             transition={{ duration: 0.8, delay: 0.2 }}
-            className="hero-title glitch"
+            className="hero-title"
             data-text="ANTI-OSINT"
           >
             ANTI-OSINT
@@ -119,7 +119,6 @@ const Homepage = () => {
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.8, delay: 0.6 }}
-            className="hero-cta"
           >
             <Link to="/privacy-score" className="btn-primary btn-large">
               Начать защиту <FaArrowRight />
@@ -149,15 +148,6 @@ const Homepage = () => {
             </div>
           </motion.div>
         </div>
-
-        {/* Animated decorative elements */}
-        <div className="hero-decoration">
-          <div className="deco-circle deco-1"></div>
-          <div className="deco-circle deco-2"></div>
-          <div className="deco-circle deco-3"></div>
-          <div className="deco-line deco-1"></div>
-          <div className="deco-line deco-2"></div>
-        </div>
       </section>
 
       {/* Features Grid */}
@@ -179,14 +169,14 @@ const Homepage = () => {
           className="features-grid"
         >
           {features.map((feature, index) => (
-            <motion.div
-              key={index}
-              variants={itemVariants}
-              whileHover={{ y: -10, scale: 1.02 }}
-              className="feature-card"
-              style={{ '--card-color': feature.color }}
-            >
-              <Link to={feature.path} className="feature-link">
+            <Link to={feature.path} className="feature-link">
+              <motion.div
+                key={index}
+                variants={itemVariants}
+                whileHover={{ y: -10, scale: 1.02 }}
+                className="feature-card"
+                style={{ '--card-color': feature.color }}
+              >
                 <div className="feature-icon" style={{ color: feature.color }}>
                   {feature.icon}
                 </div>
@@ -195,8 +185,8 @@ const Homepage = () => {
                 <div className="feature-arrow">
                   <FaArrowRight />
                 </div>
-              </Link>
-            </motion.div>
+              </motion.div>
+            </Link>
           ))}
         </motion.div>
       </section>

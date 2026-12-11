@@ -132,7 +132,7 @@
   align-items: center;
   gap: 16px;
   padding: 16px;
-  background: rgba(0, 0, 0, 0.2);
+  background: var(--secure-card-bg-ok);
   border: 1px solid var(--border);
   border-radius: 12px;
   transition: all 0.3s ease;
@@ -142,12 +142,20 @@
   border-color: var(--primary);
   transform: translateX(4px);
 }
+.site-item.unknown:hover {
+  border-color: var(--warning);
+}
+.site-item.found:hover {
+  border-color: var(--warning);
+}
 
 .site-item.found {
-  border-left: 3px solid var(--success);
+  background: var(--secure-card-bg-warning);
+  border-left: 3px solid var(--warning);
 }
 
 .site-item.not-found {
+  background: var(--secure-card-bg-ok);
   border-left: 3px solid var(--primary);
 }
 
@@ -162,11 +170,13 @@
 }
 
 .site-item.found .site-status {
-  background: rgba(59, 165, 92, 0.1);
-  color: var(--success);
+  background: rgba(199, 125, 2, 0.1);
+  /* background: rgba(165, 59, 59, 0.1); */
+  color: var(--warning);
 }
 
 .site-item.unknown {
+  background: var(--secure-card-bg-warning);
   border-left: 3px solid var(--warning);
 }
 
@@ -210,6 +220,14 @@
   transform: scale(1.1);
 }
 
+.site-item.found .site-link:hover {
+  color: var(--warning);
+}
+
+.site-item.unknown .site-link:hover {
+  color: var(--warning);
+}
+
 /* OSINT Personal Info */
 .personal-info {
   margin-top: 10px;
@@ -247,6 +265,14 @@
   font-size: 10px;
   margin-top: 2px;
   flex-shrink: 0;
+}
+
+.info-icon.warning {
+  color: var(--warning);
+}
+
+.info-icon.danger {
+  color: var(--danger);
 }
 
 .info-label {

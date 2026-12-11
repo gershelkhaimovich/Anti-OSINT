@@ -87,7 +87,8 @@ const EmailCheck = () => {
             required
           />
           <button type="submit" className="btn-primary" disabled={loading}>
-            {loading ? <div className="spinner small"></div> : <><FaSearch /> Проверить</>}
+            <FaSearch /> Проверить
+            {loading ?? <div className="spinner small-right"></div>}
           </button>
         </div>
       </motion.form>

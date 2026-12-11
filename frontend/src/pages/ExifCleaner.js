@@ -125,11 +125,13 @@ const ExifCleaner = () => {
             </div>
             <div className="file-actions">
               <button className="btn-primary" onClick={analyzeImage} disabled={loading}>
-                {loading ? <div className="spinner small"></div> : <><FaInfoCircle /> Анализировать</>}
+                <FaInfoCircle /> Анализировать
+                {loading && <div className="spinner small-left"></div>}
               </button>
               {analyzeResult && (
                 <button className="btn-secondary" onClick={cleanImage} disabled={cleaning}>
-                  {cleaning ? <div className="spinner small"></div> : <><FaBroom /> Очистить EXIF</>}
+                  <FaBroom /> Очистить EXIF
+                  { cleaning && <div className="spinner small-left"></div> }
                 </button>
               )}
               <button className="btn-reset" onClick={resetAll}>
